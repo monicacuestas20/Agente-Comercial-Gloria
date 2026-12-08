@@ -34,7 +34,17 @@ test('Cambio de mes: las fechas relativas siguen siendo correctas',()=>{
   assert.equal(f.primera,'2026-12-01');assert.equal(f.segunda,'2026-12-02');
 });
 test('Con la fecha del informe (13/11) se obtienen exactamente 16, 17, 18, 19 y 12-01',async()=>{
-  assert.deepEqual(fechasEscenarioPC3('2026-11-13'),{corte:'2026-11-13',primera:'2026-11-16',segunda:'2026-11-17',uhtProd:'2026-11-18',uhtDisp:'2026-11-19',frescaVence:'2026-12-01'});
+  
+assert.deepEqual(fechasEscenarioPC3('2026-11-13'), {
+  corte: '2026-11-13',
+  primera: '2026-11-16',
+  segunda: '2026-11-17',
+  uhtProd: '2026-11-18',
+  uhtDisp: '2026-11-19',
+  uhtVence: '2027-05-12',
+  evaporadaVence: '2027-08-10',
+  frescaVence: '2026-12-01'
+});
   await ejecutarEnEscenarioPC3(true,async()=>{
     assert.equal(fechaCortePC3(),'2026-11-13');assert.equal(primeraEntregaPC3(),'2026-11-16');assert.equal(segundaEntregaPC3(),'2026-11-17');
   });
