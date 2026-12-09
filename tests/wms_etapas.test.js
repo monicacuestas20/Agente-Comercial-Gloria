@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {estadoEtapasWms,validarPickingWms,validarPackingWms,EVENTO_PICKING,EVENTO_PACKING} from '../lib/wms-etapas.js';
-import {registrarPickingWms,confirmarPackingWms,despachar,liberarProduccion,seguimiento,decidirCambioEntrega,responderClienteCambio,prepararPedido,crearBorradorGuia,planificarTransporte,emitirGuiaSimulada,confirmarRecepcion} from '../lib/recorrido.js';
+import {registrarPickingWms,confirmarPackingWms,despachar,liberarProduccion,seguimiento,decidirCambioEntrega,responderClienteCambio,prepararPedido,crearBorradorGuia,planificarTransporte,emitirGuiaSimulada,confirmarRecepcion,confirmarVentanaRecepcion} from '../lib/recorrido.js';
 import {ubicacionDemo,estadoDocumental,EVENTO_BORRADOR,EVENTO_PLAN,EVENTO_EMISION} from '../lib/documentos-wms-tms.js';
 import {repoMemoria} from './repo_memoria.mjs';
 const VIE='2026-12-11',LUN='2026-12-14',MAR='2026-12-15',ID='pedido-wms';
@@ -11,6 +11,7 @@ const elegir=(id_producto,cajas,origen='LOTE',referencia='LOT-'+id_producto)=>({
 const casoNormal=()=>repoMemoria({pedido:pedido([{id_producto:'PRD-001',cajas:60}]),reservado:[{id_producto:'PRD-001',cajas:60}]});
 const prepararGuia=async(repo,fecha=LUN)=>{
   const borrador=await crearBorradorGuia(repo,h);
+  await confirmarVentanaRecepcion(repo,{...h,fecha_entrega:fecha,ventana:'08:00–12:00'});
   await planificarTransporte(repo,{...h,fecha,vehiculo:'VEH-01',ventana:'08:00–12:00'});
   const emision=await emitirGuiaSimulada(repo,h);
   return {borrador,emision};
@@ -79,6 +80,7 @@ test('WMS03: riesgo 360/340/20: sin aceptación y aprobación no hay despacho pa
   const r=await confirmarPackingWms(repo,h);
   assert.equal(r.cajas,340);assert.ok(r.preparacion.solicitud,'La excepción abre solicitud de cambio');
   await crearBorradorGuia(repo,h);
+  await confirmarVentanaRecepcion(repo,{...h,fecha_entrega:LUN,ventana:'08:00–12:00'});
   await planificarTransporte(repo,{...h,fecha:LUN});
   await assert.rejects(()=>emitirGuiaSimulada(repo,h),/parcial no autorizado|pendiente/i);
   const sol=r.preparacion.solicitud;
@@ -129,6 +131,7 @@ test('WMS04: un plan requiere borrador; Almacén no emite sin plan TMS',async()=
   const b=await crearBorradorGuia(repo,h);
   assert.equal(b.cajas,60);
   await assert.rejects(()=>crearBorradorGuia(repo,h),/borrador abierto/i);
+  await confirmarVentanaRecepcion(repo,{...h,fecha_entrega:LUN,ventana:'08:00–12:00'});
   await assert.rejects(()=>planificarTransporte(repo,{...h,fecha:LUN,vehiculo:'VEH-INVALIDO'}),/vehículo/i);
   await planificarTransporte(repo,{...h,fecha:LUN});
   await assert.rejects(()=>planificarTransporte(repo,{...h,fecha:LUN}),/ya tiene un plan/i);
@@ -185,6 +188,7 @@ test('TMS: leche fresca no viaja en vehículo seco, y planifica refrigerado',asy
   await registrarPickingWms(repo,{...h,lineas:[elegir('PRD-003',60)]});
   await confirmarPackingWms(repo,h);
   await crearBorradorGuia(repo,h);
+  await confirmarVentanaRecepcion(repo,{...h,fecha_entrega:LUN,ventana:'12:00–16:00'});
   await assert.rejects(()=>planificarTransporte(repo,{...h,vehiculo:'VEH-01',fecha:LUN}),/refrigerado|cadena de frío/i);
   const plan=await planificarTransporte(repo,{...h,fecha:LUN});
   assert.equal(plan.transporte.vehiculo,'VEH-02');
@@ -207,4 +211,41 @@ test('WMS: dos lotes concretos se mantienen en la guía y se descuentan de esas 
   assert.equal(repo.lotes.length,0);
   const seg=await seguimiento(repo,ID,h);
   assert.equal(seg.cifras.despachado,60);
+});
+
+test('TMS: no inventa la ventana del cliente y debe recibirla por ERP',async()=>{
+  const repo=casoNormal();
+  await registrarPickingWms(repo,{...h,lineas:[elegir('PRD-001',60)]});
+  await confirmarPackingWms(repo,h);await crearBorradorGuia(repo,h);
+  const antes=await seguimiento(repo,ID,h);
+  assert.equal(antes.ventanas_recepcion[0].estado,'PENDIENTE_CLIENTE');
+  await assert.rejects(()=>planificarTransporte(repo,{...h,fecha:LUN}),/Falta confirmar con el cliente/);
+  await assert.rejects(()=>confirmarVentanaRecepcion(repo,{...h,fecha_entrega:LUN,ventana:'07:00–09:00'}),/horario de recepción disponible/);
+  const x=await confirmarVentanaRecepcion(repo,{...h,fecha_entrega:LUN,ventana:'12:00–16:00'});
+  assert.equal(x.estado,'CONFIRMADA_CLIENTE');
+  const otra=await confirmarVentanaRecepcion(repo,{...h,fecha_entrega:LUN,ventana:'12:00–16:00'});
+  assert.equal(otra.ya_confirmada,true);
+  await assert.rejects(()=>planificarTransporte(repo,{...h,fecha:LUN,ventana:'08:00–12:00'}),/no coincide/i);
+  const plan=await planificarTransporte(repo,{...h,fecha:LUN});
+  assert.equal(plan.transporte.ventana_recepcion,'12:00–16:00');
+  assert.equal(plan.transporte.hora_salida_estimada,'12:05');
+  assert.equal(plan.transporte.hora_llegada_estimada,'13:00');
+  const despues=await seguimiento(repo,ID,h);
+  assert.equal(despues.ventanas_recepcion[0].estado,'CONFIRMADA_CLIENTE');
+  await assert.rejects(()=>confirmarVentanaRecepcion(repo,{...h,fecha_entrega:LUN,ventana:'08:00–12:00'}),/ya está planificada/i);
+  assert.equal(repo.tablas.bitacora_eventos.filter(e=>e.accion==='CLIENTE_CONFIRMA_VENTANA').length,1);
+});
+
+test('TMS: una nueva fecha de promesa exige confirmar su ventana independientemente',async()=>{
+  const repo=repoMemoria({pedido:pedido([{id_producto:'PRD-001',cajas:60}],[
+    {id_producto:'PRD-001',cajas:40,fecha:LUN},{id_producto:'PRD-001',cajas:20,fecha:MAR}
+  ]),reservado:[{id_producto:'PRD-001',cajas:60}]});
+  await confirmarVentanaRecepcion(repo,{...h,fecha_entrega:LUN,ventana:'08:00–12:00'});
+  const s=await seguimiento(repo,ID,h);
+  assert.equal(s.ventanas_recepcion.length,2);
+  assert.equal(s.ventanas_recepcion[1].estado,'PENDIENTE_CLIENTE');
+  await assert.rejects(()=>confirmarVentanaRecepcion(repo,{...h,fecha_entrega:'2026-12-30',ventana:'08:00–12:00'}),/no corresponde/);
+  await confirmarVentanaRecepcion(repo,{...h,fecha_entrega:MAR,ventana:'12:00–16:00'});
+  const fin=await seguimiento(repo,ID,h);
+  assert.deepEqual(fin.ventanas_recepcion.map(x=>x.ventana),['08:00–12:00','12:00–16:00']);
 });
