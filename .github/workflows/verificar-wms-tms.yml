@@ -1,0 +1,22 @@
+name: Verificar WMS y TMS
+on:
+  push:
+    branches: [mejora-wms-fechas]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+      - name: Pruebas unitarias e integración simulada
+        run: npm test
+      - name: Comprobación de sintaxis
+        run: npm run check
