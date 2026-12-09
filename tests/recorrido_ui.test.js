@@ -38,7 +38,7 @@ assert.ok(almacen.includes('1. Picking') && almacen.includes('2. Packing'));
 assert.ok(!almacen.includes('data-rec="despachar"'));
 
   const transporte=vistaTransporte(rec,h,n);
-  for(const t of ['Carga lista para despacho','340 cajas','4,080 kg','13.6 m³','Camión mediano (8 t) · 8,000 kg / 32 m³ · Refrigerado (sugerido)','data-rec="despachar"','Aceptar carga y despachar','08:00–12:00'])assert.ok(transporte.includes(t),`Falta en Transporte: ${t}`);
+  for(const t of ['Planificación de carga y traslado','340 cajas','4,080 kg','13.6 m³','Camión mediano (8 t) · 8,000 kg / 32 m³ · Refrigerado (sugerido)','data-rec="despachar"','Aceptar carga y despachar','08:00–12:00'])assert.ok(transporte.includes(t),`Falta en Transporte: ${t}`);
   assert.ok(cambioEntregaJefatura(rec,h,n).includes('data-rec="jefatura_aprueba"'));
   assert.equal(cambioEntregaJefatura({solicitud:null},h,n),'');
 });
@@ -64,7 +64,7 @@ test('Mantenimiento usa los datos del caso y avisa cuando no hay caso; sin pedid
   const datos={escenario_pc3:{fecha_corte:'2026-12-11',capacidad_nominal:19200,capacidad_ajustada:17600,demanda_linea:18000,brecha_linea:400,referencia_produccion:'OP-EVA-1711',mantenimiento:[{id_evento:'VEN-CIE-001',duracion_horas:2}]}};
   const v=vistaMantenimiento(datos,{produccion:[{id_producto:'PRD-002',cajas:20,fecha_disponibilidad:MAR}]},h,n);
   for(const t of ['19,200','17,600','18,000','400 cajas','OP-EVA-1711','VEN-CIE-001','Jefatura de Planta'])assert.ok(v.includes(t),`Falta: ${t}`);
-  assert.ok(vistaMantenimiento(null,null,h,n).includes('Caso PC4'));
+  assert.ok(vistaMantenimiento(null,null,h,n).includes('«Prueba»'));
   assert.ok(sinPedido(h).includes('Iniciar caso PC4'));
 });
 
