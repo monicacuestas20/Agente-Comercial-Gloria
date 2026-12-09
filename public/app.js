@@ -1,7 +1,8 @@
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
 import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal,panelVentanaCliente} from './recorrido-ui.js?v=wms5';
-const ESCENARIO=new URLSearchParams(location.search).get('escenario');
+// Un único entorno de trabajo: todos los pedidos usan la copia académica consistente de inventario.
+const ESCENARIO=new URLSearchParams(location.search).get('escenario')||'prueba';
 const ES_CASO_PC4=ESCENARIO==='pc4'||ESCENARIO==='prueba';
 // El caso PC4 usa los mismos datos y fechas del caso PC3 (escenario del servidor) y le suma el pedido ya confirmado.
 const ES_CASO_PC3=ESCENARIO==='pc3'||ES_CASO_PC4;
@@ -11,7 +12,9 @@ function solicitaCasoPC3(texto=''){
   return /\b(?:caso\s+pc\s*3|escenario\s+pc\s*3|caso\s+del\s+informe)\b/.test(m)
     && /\b(?:quiero|prepara|preparar|iniciar|inicia|simular|mostrar|probar|trabajar|activar)\b/.test(m);
 }
-const DEMO_SESION_KEY=ES_CASO_PC4?'gloria_demo_session_pc4':ES_CASO_PC3?'gloria_demo_session_pc3_informe':'gloria_demo_session_v1';
+// Al iniciar otro día, una sesión nueva evita reusar pedidos cuya fecha operativa ya quedó atrás.
+const DIA_SESION=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const DEMO_SESION_KEY='gloria_demo_unificada_v2_'+DIA_SESION;
 function nuevaSesionId(){
   const id=crypto.randomUUID();
   sessionStorage.setItem(DEMO_SESION_KEY,id);
@@ -250,9 +253,15 @@ function panelCasoPC3(){
 const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 function fechaLarga(iso){const p=String(iso||'').slice(0,10).split('-').map(Number);return p.length===3&&p[1]?`${p[2]} de ${MESES[p[1]-1]}`:'';}
 function selectorEscenario(){
-  const normal=ES_CASO_PC3?'':' selected',prueba=ES_CASO_PC3?' selected':'';
-  const acciones=`<span class="scenario-actions">${ES_CASO_PC4&&app.datos&&!pedidoActual()?'<button type="button" class="quick-btn" data-iniciar-pc4>▶ Iniciar prueba · 360 cajas</button>':''}<button class="btn outline sm" type="button" data-nueva-simulacion title="Crear una sesión académica independiente">↻ Nueva simulación</button></span>`;
-  return `<div class="scenario-nav" aria-label="Elegir modo de demostración"><span>Modo de demostración:</span><a class="scenario-link${normal}" href="/" ${!ES_CASO_PC3?'aria-current="page"':''}>Venta normal</a><a class="scenario-link${prueba}" href="/?escenario=prueba" ${ES_CASO_PC3?'aria-current="page"':''}>Prueba</a>${acciones}</div>`;
+  const e=app.datos?.escenario_pc3,fecha=e?.fecha_corte||app.datos?.fecha_servidor||DIA_SESION;
+  const pedidoDemo=app.rol==='personal'&&ES_CASO_PC4&&app.datos&&!pedidoActual()?
+    '<button type="button" class="quick-btn" data-iniciar-pc4>▶ Cargar pedido de ejemplo · 360 cajas</button>':'';
+  const guia=app.rol==='personal'&&e?
+    `<details class="rc-ayuda-caso"><summary>Guía para la práctica</summary><p>Solicita 180 cajas de leche UHT entera 1 L, 60 de evaporada 400 g y 120 de fresca 1 L. Primera fecha: ${esc(fechaLarga(e.fecha_solicitada))}; 20 de evaporada se prevén para ${esc(fechaLarga(e.fecha_alternativa))}, condicionadas a Calidad.</p></details>`:'';
+  return `<div class="scenario-nav" aria-label="Sesión de operación">
+    <span><strong>Fecha operativa:</strong> ${esc(day(fecha))}</span>
+    <span class="scenario-actions">${pedidoDemo}<button class="btn outline sm" type="button" data-nueva-simulacion title="Crear una sesión de práctica nueva">↻ Nueva simulación</button></span>
+    </div>${guia}`;
 }
 // En el caso PC4 el chat va a la izquierda y el seguimiento del pedido a la derecha.
 function chatView(){
@@ -332,7 +341,7 @@ function formQuote(idProduct){const products=app.datos.productos;const anadir=!!
 function formModificacion(){const q=quote();if(!q)return toast('Primero crea una cotización.',true);if(q.items?.length>1){toast('Esta cotización tiene varias líneas. Puedes decir en el chat: cambia UHT a 20 cajas o quita leche fresca.',true);return;}modal('Modificar cotización',`<form id="modalEditQuote" class="form-grid"><label class="field wide">Producto<select name="producto">${app.datos.productos.map(p=>`<option value="${esc(p.id_producto)}" ${p.id_producto===q.id_producto?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></label><label class="field wide">Cantidad de cajas<input name="cantidad" type="number" value="${q.cantidad}" min="1" max="10000" required /></label><button type="submit" class="btn">Guardar nueva versión</button></form><p class="footnote">Cambiar producto o cantidad obliga a revisar las aprobaciones de descuentos y las entregas anteriores.</p>`);}
 function formDescuento(){if(!quote())return toast('Primero prepara una cotización.',true);modal('Solicitar descuento',`<form id="modalDiscount" class="form-grid"><label class="field wide">Porcentaje solicitado<input type="number" name="pct" step="0.5" min="0" max="12" value="8" required /></label><div class="notice wide">Hasta 5 %: agente, si se cumple margen. Más de 5 % y hasta 12 %: Jefatura Comercial; puede aprobar menos de lo solicitado.</div><button class="btn" type="submit">Presentar solicitud</button></form>`);}
 function formPago(){const q=quote();if(!q)return toast('Primero prepara una cotización.',true);modal('Condiciones de pago',`<p>Selecciona la modalidad de pago para ${money(q.total)}.</p><div class="chat-actions" style="padding-top:0">${button('Contado','data-pago="CONTADO"','primary')}${button('Crédito aprobado','data-pago="CREDITO"','secondary')}${button('Anticipo 40 % + saldo','data-pago="ANTICIPO"','secondary')}</div><p class="footnote">El anticipo es una política académica simulada. No registra un pago real.</p>`);}
-function formEntrega(){const q=quote();if(!q)return toast('Primero prepara una cotización.',true);if(q.items?.length>1){modal('Entregas por producto',`<p>Esta cotización incluye ${q.items.length} leches. Las fechas se validan para cada tipo y lote.</p><div class=\"chat-actions\">${button('Entregas por partes','data-quick-entrega=\"DOS_PARTES\"','primary')}${button('Todo junto','data-quick-entrega=\"TODO_DESPUES\"','secondary')}</div><p class=\"footnote\">Puedes negociar fechas precisas por chat.</p>`);return;}const d=q.disponibilidad;const f=d.planes?.[0]?.fecha_disponibilidad;const dp=f?String(f).slice(0,10):'';const hoy=app.datos.fecha_servidor;const manana=new Date(hoy+'T12:00:00Z');manana.setUTCDate(manana.getUTCDate()+1);const f1=ES_CASO_PC3?'2026-11-16':manana.toISOString().slice(0,10);const primero=Math.min(q.cantidad,d.disponibles);const segundo=q.cantidad-primero;
+function formEntrega(){const q=quote();if(!q)return toast('Primero prepara una cotización.',true);if(q.items?.length>1){modal('Entregas por producto',`<p>Esta cotización incluye ${q.items.length} leches. Las fechas se validan para cada tipo y lote.</p><div class=\"chat-actions\">${button('Entregas por partes','data-quick-entrega=\"DOS_PARTES\"','primary')}${button('Todo junto','data-quick-entrega=\"TODO_DESPUES\"','secondary')}</div><p class=\"footnote\">Puedes negociar fechas precisas por chat.</p>`);return;}const d=q.disponibilidad;const f=d.planes?.[0]?.fecha_disponibilidad;const dp=f?String(f).slice(0,10):'';const hoy=app.datos.fecha_servidor;const manana=new Date(hoy+'T12:00:00Z');manana.setUTCDate(manana.getUTCDate()+1);const f1=ES_CASO_PC3?(app.datos?.escenario_pc3?.fecha_solicitada||manana.toISOString().slice(0,10)):manana.toISOString().slice(0,10);const primero=Math.min(q.cantidad,d.disponibles);const segundo=q.cantidad-primero;
   modal('Proponer entregas y fechas',`<p>Pedido: <strong>${q.cantidad} cajas</strong>. Stock libre: <strong>${d.disponibles}</strong> · Producción prevista: <strong>${d.planificadas}</strong>.</p>
   <div class="chat-actions" style="padding:0 0 15px">${button('250 ahora + faltante después','data-quick-entrega="DOS_PARTES"','primary')}${button('Todo junto después','data-quick-entrega="TODO_DESPUES"','secondary')}</div>
   <div class="notice">O también registra una distribución de fechas propuesta por el cliente. Se verificará contra el stock y PP-PI.</div>

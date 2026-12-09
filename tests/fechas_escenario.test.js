@@ -16,12 +16,12 @@ test('Mantiene exactamente las fechas sintéticas originales del caso PC3 (novie
   assert.equal(f.evaporadaVence,'2027-08-10');
 });
 
-test('Para la demo creada en diciembre 2026 todos los lotes se ajustan a enero 2027',()=>{
+test('La sesión creada en diciembre 2026 arranca hoy y las entregas son futuras',()=>{
   const corte=corteSimulacionPC3('2026-12-08');
-  assert.equal(corte,'2027-01-15');
+  assert.equal(corte,'2026-12-08');
   const f=fechasEscenarioPC3(corte);
-  assert.equal(f.primera,'2027-01-18');
-  assert.equal(f.segunda,'2027-01-19');
+  assert.equal(f.primera,'2026-12-11');
+  assert.equal(f.segunda,'2026-12-14');
   for(const fecha of [f.uhtVence,f.evaporadaVence,f.frescaVence]){
     assert.ok(fecha>f.segunda,`Vencimiento ${fecha} debe ser posterior a las dos entregas`);
   }
