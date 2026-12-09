@@ -168,7 +168,7 @@ export function vistaTransporte(rec,h,n){
   const recepcionDe=gid=>(rec.recepciones||[]).filter(r=>r.id_guia===gid);
   const encabezado=`<div class="card rc-strip"><span><b>Despachado:</b> ${rec.cifras.despachado} cajas</span><span><b>Recibido:</b> ${rec.cifras.entregado}</span><span><b>Promesa vigente:</b> v${rec.promesa_vigente.version} (${rec.promesa_vigente.partes.map(p=>`${p.cajas} el ${h.day(p.fecha)}`).join(' · ')})</span></div>`;
   const tablaC=c?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Cajas listas</th></tr></thead><tbody>${c.lineas.map(l=>`<tr><td>${h.esc(nom(n,l.id_producto))}</td><td>${l.cajas}</td></tr>`).join('')}</tbody></table></div>`:'';
-  const planForm=`<div class="rc-form"><label class="field">Vehículo <select data-veh>${rec.flota.map(v=>`<option value="${h.esc(v.id)}" ${v.id===c?.vehiculo_sugerido?'selected':''}>${h.esc(v.tipo)} · ${v.capacidad_kg.toLocaleString('es-PE')} kg / ${v.capacidad_m3} m³${v.id===c?.vehiculo_sugerido?' (sugerido)':''}</option>`).join('')}</select></label>
+  const planForm=`<div class="rc-form"><label class="field">Vehículo <select data-veh>${rec.flota.map(v=>`<option value="${h.esc(v.id)}" ${v.id===c?.vehiculo_sugerido?'selected':''}>${h.esc(v.tipo)} · ${v.capacidad_kg.toLocaleString('es-PE')} kg / ${v.capacidad_m3} m³ · ${v.refrigerado?'Refrigerado':'Seco'}${v.id===c?.vehiculo_sugerido?' (sugerido)':''}</option>`).join('')}</select></label>
     <label class="field">Ventana horaria <select data-ventana>${rec.ventanas.map(v=>`<option>${h.esc(v)}</option>`).join('')}</select></label>
     <label class="field">Fecha de salida (opcional) <input class="rc-num" style="width:155px" type="date" data-despacho-fecha min="${h.esc(hoy)}" aria-label="Fecha de traslado"/></label></div>`;
   let acciones='';
@@ -190,7 +190,7 @@ export function vistaTransporte(rec,h,n){
   return `${h.head('🚚','Agente de Transporte','TMS: recibe la carga WMS, valida vehículo y ventana, confirma el viaje y registra el POD.')}
     ${encabezado}
     <section class="card rc-bloque"><h2>Carga lista para despacho · planificación TMS</h2>
-    ${c?`<p>${c.cajas} cajas · ${Number(c.peso_kg).toLocaleString('es-PE')} kg · ${c.volumen_m3} m³ (estimados)</p>${tablaC}`:''}
+    ${c?`<p>${c.cajas} cajas · ${Number(c.peso_kg).toLocaleString('es-PE')} kg · ${c.volumen_m3} m³ (estimados)${c.requiere_frio?' · Cadena de frío requerida':''}</p>${tablaC}`:''}
     ${acciones}
     <p class="rc-nota">Vehículos, conductores, distancias y pesos son supuestos académicos. La capacidad se valida en kg y m³; sin plan ni guía simulada no sale un pedido nuevo WMS 03.</p></section>
     <section class="card rc-bloque"><h2>Plan de viaje y flota simulada</h2>
@@ -198,8 +198,8 @@ export function vistaTransporte(rec,h,n){
       <div class="card rc-bloque"><b>Ruta y horario</b><p>${h.esc(d.plan.transporte.ruta?.origen||'Almacén')} → ${h.esc(d.plan.transporte.ruta?.destino||'Destino del pedido')}</p><p>Salida: ${h.day(d.plan.fecha)} · Ventana: ${h.esc(d.plan.transporte.ventana)}<br/>Distancia estimada: ${Number(d.plan.transporte.ruta?.distancia_km||0)} km · Duración: ${Number(d.plan.transporte.ruta?.tiempo_min||0)} min</p></div>
       <div class="card rc-bloque"><b>Vehículo y conductor asignados</b><p>${h.esc(d.plan.transporte.vehiculo)} · ${h.esc(d.plan.transporte.vehiculo_tipo)}<br/>${h.esc(d.plan.transporte.conductor)}<br/>${Number(d.plan.transporte.peso_kg).toLocaleString('es-PE')} kg · ${d.plan.transporte.volumen_m3} m³</p></div></div>`:'<p class="rc-nota">Cuando el TMS confirma la planificación, aquí aparece la ruta y asignación de vehículo.</p>'}
       <details><summary>Consultar capacidades de la flota de prueba</summary>
-      <div class="table-wrap"><table class="data-table"><thead><tr><th>Vehículo</th><th>Tipo</th><th>Capacidad (kg)</th><th>Capacidad (m³)</th><th>Conductor (demo)</th></tr></thead><tbody>
-      ${(rec.flota||[]).map(v=>`<tr><td>${h.esc(v.id)}</td><td>${h.esc(v.tipo)}</td><td>${Number(v.capacidad_kg).toLocaleString('es-PE')}</td><td>${v.capacidad_m3}</td><td>${h.esc(v.conductor)}</td></tr>`).join('')}
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>Vehículo</th><th>Tipo</th><th>Capacidad (kg)</th><th>Capacidad (m³)</th><th>Conservación</th><th>Conductor (demo)</th></tr></thead><tbody>
+      ${(rec.flota||[]).map(v=>`<tr><td>${h.esc(v.id)}</td><td>${h.esc(v.tipo)}</td><td>${Number(v.capacidad_kg).toLocaleString('es-PE')}</td><td>${v.capacidad_m3}</td><td>${v.refrigerado?'Refrigerado':'Seco'}</td><td>${h.esc(v.conductor)}</td></tr>`).join('')}
       </tbody></table></div></details>
     </section>
     <section class="card rc-bloque"><h2>📑 Guía y situación del traslado</h2>

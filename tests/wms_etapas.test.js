@@ -177,3 +177,34 @@ test('WMS04: ubicación sintética es estable por lote y no modifica inventario'
   assert.equal(s.inventario[0].ubicacion,ubicacionDemo(lote));
   assert.equal(s.cifras.despachado,0);
 });
+
+
+// Transporte académico: compatibilidad de conservación y trazabilidad por fuente.
+test('TMS: leche fresca no viaja en vehículo seco, y planifica refrigerado',async()=>{
+  const repo=repoMemoria({pedido:pedido([{id_producto:'PRD-003',cajas:60}]),reservado:[{id_producto:'PRD-003',cajas:60}]});
+  await registrarPickingWms(repo,{...h,lineas:[elegir('PRD-003',60)]});
+  await confirmarPackingWms(repo,h);
+  await crearBorradorGuia(repo,h);
+  await assert.rejects(()=>planificarTransporte(repo,{...h,vehiculo:'VEH-01',fecha:LUN}),/refrigerado|cadena de frío/i);
+  const plan=await planificarTransporte(repo,{...h,fecha:LUN});
+  assert.equal(plan.transporte.vehiculo,'VEH-02');
+  assert.equal(plan.transporte.requiere_frio,true);
+  const guia=await emitirGuiaSimulada(repo,h);
+  assert.equal(guia.estado,'EMITIDA_SIMULADA');
+  const salida=await despachar(repo,h);
+  assert.equal(salida.transporte.vehiculo,'VEH-02');
+});
+
+test('WMS: dos lotes concretos se mantienen en la guía y se descuentan de esas mismas fuentes',async()=>{
+  const repo=repoMemoria({pedido:pedido([{id_producto:'PRD-001',cajas:60}]),
+    reservado:[{id_producto:'PRD-001',id_lote:'LOT-AAA',cajas:35},{id_producto:'PRD-001',id_lote:'LOT-BBB',cajas:25}]});
+  await registrarPickingWms(repo,{...h,lineas:[elegir('PRD-001',35,'LOTE','LOT-AAA'),elegir('PRD-001',25,'LOTE','LOT-BBB')]});
+  await confirmarPackingWms(repo,h);
+  await prepararGuia(repo);
+  const guia=await despachar(repo,h);
+  assert.deepEqual(guia.transporte.fuentes.map(x=>[x.referencia,x.cajas]),[['LOT-AAA',35],['LOT-BBB',25]]);
+  assert.deepEqual(repo.inventario.salidas.map(x=>[x.referencia,x.cajas]),[['LOT-AAA',35],['LOT-BBB',25]]);
+  assert.equal(repo.lotes.length,0);
+  const seg=await seguimiento(repo,ID,h);
+  assert.equal(seg.cifras.despachado,60);
+});
