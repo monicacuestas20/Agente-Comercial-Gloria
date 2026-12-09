@@ -78,6 +78,15 @@
   dialog.modal .modal-foot,dialog.modal .close-x{display:none!important}
 }
 
+.rc-auditoria details summary,.rc-inventario details summary{cursor:pointer;list-style:none;padding:4px 0 12px;font-size:14px}
+.rc-auditoria summary small,.rc-inventario summary small{font-size:12px;color:var(--muted);font-weight:400}
+.rc-documentacion{border-left:4px solid #145bd8}
+.rc-flujo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.rc-flujo span{padding:10px 7px;border-radius:8px;background:#f0f3f9;color:#4c607f;font-size:12px;text-align:center}
+.rc-flujo span.hecho{background:#e7f7ed;color:#187044;font-weight:700}
+.rc-inventario code{font-size:12px;color:#1455a5}
+.rc-auditoria .data-table td{font-size:11px;vertical-align:top}
+@media(max-width:800px){.rc-flujo{grid-template-columns:repeat(2,minmax(0,1fr))}.rc-auditoria .data-table{min-width:740px}}
 /* Separación de vistas: cliente (solo lo suyo) y personal de Gloria (agentes, jefatura, finanzas, evidencia) */
 body.modo-cliente [data-solo="personal"]{display:none!important}
 body.modo-personal [data-solo="cliente"]{display:none!important}

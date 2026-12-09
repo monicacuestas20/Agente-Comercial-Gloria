@@ -61,6 +61,45 @@ function panelVerificacionWms(rec,h,n){
   </tbody></table></div><small class="rc-nota">Diagnóstico informativo: no reserva, no prepara ni despacha. Los controles operativos existentes siguen vigentes. La liberación de Calidad y la aprobación de una nueva promesa son decisiones separadas.</small></section>`;
 }
 
+// Estado de mensajes entre áreas. La hora de registro es diferente de la fecha operativa simulada.
+const ETAPAS_INTEGRACION={
+  WMS_PICKING_CONFIRMADO:['WMS','ERP','PICKING_OK'],
+  WMS_PACKING_CONFIRMADO:['WMS','ERP','PACKING_OK'],
+  WMS_BORRADOR_GUIA:['WMS','TMS','BORRADOR'],
+  TMS_PLAN_CONFIRMADO:['TMS','WMS','PLANIFICADA'],
+  WMS_GUIA_SIMULADA_EMITIDA:['WMS','TMS','EMITIDA'],
+};
+function bitacoraArea(rec,h,area){
+  const items=(rec.bitacora||[]).filter(e=>Object.hasOwn(ETAPAS_INTEGRACION,e.accion)||
+    /Aceptó la carga y despachó|Confirmó la recepción/i.test(e.accion||'')).slice(-14).reverse();
+  return `<section class="card rc-bloque rc-auditoria"><details><summary><strong>🔁 Eventos entre WMS, TMS y ERP</strong> <small>· ${items.length} registros recientes</small></summary>
+  <p class="rc-nota">Registro append-only de esta sesión. Se distinguen el momento registrado y la fecha simulada de operación; eventos repetidos de borrador, plan o guía se bloquean por estado.</p>
+  ${items.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Evento</th><th>Origen → Destino</th><th>Estado</th><th>Fecha simulada</th><th>Registrado</th><th>ID / correlación</th></tr></thead><tbody>
+  ${items.map(e=>{const x=ETAPAS_INTEGRACION[e.accion]||[e.rol==='Cliente'?'Cliente':'TMS','ERP','REGISTRADO'],d=e.detalle||{};
+    return `<tr><td><b>${h.esc(e.accion)}</b></td><td>${h.esc(d.origen||x[0])} → ${h.esc(d.destino||x[1])}</td><td>${h.badge(d.estado||x[2],'neutral')}</td><td>${h.day(e.fecha_sim)}</td><td>${h.esc(String(e.creado_en||'—').replace('T',' ').slice(0,19))}</td><td><small>${h.esc(e.id||'—')}</small></td></tr>`;}).join('')}
+  </tbody></table></div>`:'<p>Sin eventos todavía.</p>'}</details></section>`;
+}
+function inventarioWms(rec,h,n){
+  const lotes=rec.inventario||[];
+  return `<section class="card rc-bloque rc-inventario"><details open><summary><strong>📍 Inventario y ubicaciones WMS</strong> <small>· ${lotes.length} lotes</small></summary>
+  <p class="rc-nota">Existencia física de esta sesión, no necesariamente stock libre: puede estar reservada. Las posiciones ATE/FRI son sintéticas y no representan el plano de una planta real.</p>
+  ${lotes.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Lote</th><th>Almacén</th><th>Posición demo</th><th>Cajas físicas</th><th>Calidad</th><th>Vencimiento</th></tr></thead><tbody>
+  ${lotes.map(l=>`<tr><td>${h.esc(nom(n,l.id_producto))}</td><td>${h.esc(l.id_lote)}</td><td>${h.esc(l.almacen||'—')}</td><td><code>${h.esc(l.ubicacion)}</code></td><td>${Number(l.cajas)}</td><td>${h.badge(l.calidad||'—',l.calidad==='LIBERADO'?'success':'warn')}</td><td>${h.day(l.fecha_vencimiento)}</td></tr>`).join('')}
+  </tbody></table></div>`:'<div class="card empty">No hay existencias registradas en esta sesión.</div>'}
+  </details></section>`;
+}
+function documentoWms(rec,h){
+  const d=rec.documentacion||{},c=rec.carga_pendiente,w=rec.wms||{};
+  const docPendiente=d.emision&&!d.guia;
+  const puedeBorrador=c&&w.activo&&(!d.borrador||!!d.guia);
+  return `<section class="card rc-bloque rc-documentacion"><h2>📄 Documentación de salida · WMS ↔ TMS</h2>
+    <div class="rc-flujo"><span class="${d.borrador?'hecho':''}">1 · Borrador WMS</span><span class="${d.plan?'hecho':''}">2 · Plan TMS</span><span class="${d.emision?'hecho':''}">3 · Guía emitida</span><span class="${d.guia?'hecho':''}">4 · Salida</span></div>
+    ${puedeBorrador?h.button('Crear borrador para Transporte','data-rec="wms_borrador"','primary'):''}
+    ${d.borrador&&!d.plan?'<p class="notice warn">Borrador recibido por TMS. Falta que Transporte confirme vehículo, conductor, ruta y fecha.</p>':''}
+    ${d.plan&&!d.emision?`<div class="notice"><b>Plan de Transporte confirmado</b>: ${h.esc(d.plan.transporte.vehiculo_tipo)} · ${h.esc(d.plan.transporte.conductor)} · salida ${h.day(d.plan.fecha)}.</div>${h.button('Emitir guía simulada del remitente','data-rec="wms_emitir_guia"','primary')}`:''}
+    ${d.emision?`<div class="notice"><b>Guía ${h.esc(d.emision.numero)}</b> · Documento simulado ${docPendiente?'EMITIDO, pendiente de salida':'vinculado a salida registrada'}. ${h.button('Ver guía',`data-doc="guia" data-id="${h.esc(d.guia?.id||d.emision.id_evento)}"`,'outline')}</div>`:''}
+    <small class="rc-nota">El WMS prepara el borrador; el TMS aporta el plan; Almacén emite la guía académica antes del despacho. No se envía una GRE real a SUNAT. La constancia POD actualiza el seguimiento logístico, no el documento emitido.</small></section>`;
+}
 // ---------- Agente de Almacén ----------
 export function vistaAlmacen(rec,h,n){
   const s=rec.solicitud,lista=rec.carga_pendiente,w=rec.wms||{activo:false,picking:[],packing:[],pendiente_packing:[],cajas_recogidas:0,cajas_embaladas:0};
@@ -82,7 +121,7 @@ export function vistaAlmacen(rec,h,n){
   const filaLote=l=>{
     const valido=l.calidad==='LIBERADO'&&l.fecha_vencimiento>rec.hoy;
     const sugeridas=valido?sugerir(l.id_producto,'LOTE',l.id_lote,l.cajas):0;
-    return `<tr><td>${h.esc(nom(n,l.id_producto))}</td><td>${h.esc(l.id_lote)}<small> · Lote</small></td><td>${h.esc(l.almacen||'Sin ubicación')}</td><td>${l.cajas}</td><td>${h.badge(valido?'Liberado y vigente':'Bloqueado/no vigente',valido?'success':'warn')}</td><td>${h.day(l.fecha_vencimiento)}</td><td><input class="rc-num" type="number" min="0" max="${l.cajas}" step="1" value="${sugeridas}" data-wms-linea data-wms-origen="LOTE" data-wms-ref="${h.esc(l.id_lote)}" data-wms-producto="${h.esc(l.id_producto)}" aria-label="Cajas a recoger de ${h.esc(l.id_lote)}" ${valido?'':'disabled'}/></td></tr>`;
+    return `<tr><td>${h.esc(nom(n,l.id_producto))}</td><td>${h.esc(l.id_lote)}<small> · Lote</small></td><td>${h.esc(l.ubicacion||'SIN_POSICION')}<br/><small>${h.esc(l.almacen||'Almacén sin dato')}</small></td><td>${l.cajas}</td><td>${h.badge(valido?'Liberado y vigente':'Bloqueado/no vigente',valido?'success':'warn')}</td><td>${h.day(l.fecha_vencimiento)}</td><td><input class="rc-num" type="number" min="0" max="${l.cajas}" step="1" value="${sugeridas}" data-wms-linea data-wms-origen="LOTE" data-wms-ref="${h.esc(l.id_lote)}" data-wms-producto="${h.esc(l.id_producto)}" aria-label="Cajas a recoger de ${h.esc(l.id_lote)}" ${valido?'':'disabled'}/></td></tr>`;
   };
   const filaProduccion=p=>{
     const liberada=p.estado==='LIBERADA';
@@ -94,7 +133,7 @@ export function vistaAlmacen(rec,h,n){
     :`<div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Fuente</th><th>Ubicación registrada</th><th>Reservado</th><th>Calidad</th><th>Vigencia/disponibilidad</th><th>Recoger</th></tr></thead><tbody>${origenes.join('')||'<tr><td colspan="7">Sin existencias ni producción asignadas.</td></tr>'}</tbody></table></div>
     <div class="rc-acciones"><label class="field">Fecha del picking <input class="rc-num" style="width:165px" type="date" data-wms-fecha value="${h.esc(rec.hoy)}" min="${h.esc(rec.hoy)}" aria-label="Fecha del picking"/></label>
     ${h.button('✓ Confirmar picking por lote','data-rec="wms_picking"','primary')}</div>
-    <small class="rc-nota">El picking selecciona fuentes del pedido, en su fecha válida, y deja evidencia del lote/orden de producción, cantidad y almacén. No descuenta stock ni autoriza despacho. El campo «Ubicación» muestra el almacén registrado; pasillo y posición aún no están modelados.</small>`;
+    <small class="rc-nota">El picking selecciona fuentes del pedido, en su fecha válida, y deja evidencia del lote/orden de producción, cantidad y almacén. No descuenta stock ni autoriza despacho. La posición es un código sintético del prototipo, no una ubicación real de Gloria. El lote y la posición quedan vinculados al evento de picking.</small>`;
   const pendientes=w.pendiente_packing||[];
   const packing=legacy?'':`<div class="rc-strip"><span><b>Recogidas:</b> ${w.cajas_recogidas}</span><span><b>Embaladas:</b> ${w.cajas_embaladas}</span><span><b>Pendientes de embalaje:</b> ${pendientes.reduce((t,x)=>t+x.cajas,0)}</span></div>
     ${pendientes.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Fuente recogida</th><th>Cajas pendientes</th><th>Fecha de picking</th></tr></thead><tbody>
@@ -105,10 +144,11 @@ export function vistaAlmacen(rec,h,n){
   const listo=lista?`<div class="notice">✓ <b>${lista.cajas} cajas embaladas y listas físicamente</b> (${Number(lista.peso_kg).toLocaleString('es-PE')} kg · ${lista.volumen_m3} m³ estimados). <strong>Listo NO equivale a despacho autorizado.</strong> ${h.button('Ir a Transporte','data-view="ag_transporte"','secondary')}</div>`:'';
   return `${h.head('📦','Agente de Almacén','Verificación WMS → picking por fuente → packing → carga lista para Transporte.')}
   ${panelVerificacionWms(rec,h,n)}
+  ${inventarioWms(rec,h,n)}
   <div class="card rc-strip"><span><b>Pedido:</b> ${rec.cifras.pedido} cajas</span><span><b>Picking:</b> ${w.cajas_recogidas||0}</span><span><b>Packing:</b> ${w.cajas_embaladas||0}</span><span><b>Listo para Transporte:</b> ${lista?lista.cajas:0}</span><span>${h.button('Ver pedido',`data-doc="pedido" data-id="${h.esc(rec.pedido.id_pedido)}"`,'outline')}</span></div>
   <section class="card rc-bloque"><h2>1. Picking — recoger por lote o producción liberada</h2>${picking}</section>
   <section class="card rc-bloque"><h2>2. Packing — confirmar cantidades embaladas</h2>${packing}</section>
-  ${listo}${aviso}${produccionCalidad(rec,h,n)}`;
+  ${listo}${aviso}${documentoWms(rec,h)}${produccionCalidad(rec,h,n)}${bitacoraArea(rec,h,'WMS')}`;
 }
 
 // Producción asignada al pedido: solo cuenta para preparar y despachar cuando Calidad (QM) la libera, y nunca antes de su fecha.
@@ -124,30 +164,42 @@ function produccionCalidad(rec,h,n){
 
 // ---------- Agente de Transporte ----------
 export function vistaTransporte(rec,h,n){
-  const c=rec.carga_pendiente,hoy=rec.hoy;
+  const c=rec.carga_pendiente,hoy=rec.hoy,d=rec.documentacion||{},w=rec.wms||{};
   const recepcionDe=gid=>(rec.recepciones||[]).filter(r=>r.id_guia===gid);
-  const carga=c?`<section class="card rc-bloque"><h2>Carga lista para despacho</h2>
-  <p style="margin:0 0 10px">El almacén dejó <b>${c.cajas} cajas</b> preparadas y embaladas: <b>${Number(c.peso_kg).toLocaleString('es-PE')} kg</b> · <b>${c.volumen_m3} m³</b> (estimados).</p>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Cajas</th></tr></thead><tbody>${c.lineas.map(l=>`<tr><td>${h.esc(nom(n,l.id_producto))}</td><td>${l.cajas}</td></tr>`).join('')}</tbody></table></div>
-  <div class="rc-form"><label class="field">Vehículo <select data-veh>${rec.flota.map(v=>`<option value="${h.esc(v.id)}" ${v.id===c.vehiculo_sugerido?'selected':''}>${h.esc(v.tipo)} · ${v.capacidad_kg.toLocaleString('es-PE')} kg / ${v.capacidad_m3} m³${v.id===c.vehiculo_sugerido?' (sugerido)':''}</option>`).join('')}</select></label>
-  <label class="field">Ventana horaria <select data-ventana>${rec.ventanas.map(v=>`<option>${h.esc(v)}</option>`).join('')}</select></label>
-  <label class="field">Fecha de despacho (opcional) <input class="rc-num" style="width:150px" type="date" data-despacho-fecha min="${h.esc(hoy)}" aria-label="Fecha de despacho"/></label></div>
-  <p class="rc-nota" style="margin:10px 0 0">Ruta: Almacén Gloria → dirección del cliente (≈ 18 km · 55 min, simulados). Hoy en la simulación: ${h.day(hoy)}.</p>
-  <div class="rc-acciones">${h.button('Aceptar carga y despachar','data-rec="despachar"','primary')}</div>
-  <small class="rc-nota">Control del TMS: la carga no puede exceder la capacidad del vehículo. Al despachar se emite la guía de remisión y baja el stock físico. No se despacha más de lo que el almacén dejó listo.</small></section>`
-    :`<section class="card rc-bloque"><h2>Carga lista para despacho</h2><div class="card empty">No hay carga lista. El almacén debe preparar y embalar el pedido primero.</div></section>`;
-  const entregas=rec.guias.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Guía</th><th>Cajas</th><th>Fecha</th><th>Vehículo y ventana</th><th>Estado</th><th>Documento</th><th>Constancia de entrega (POD)</th></tr></thead><tbody>${rec.guias.map(g=>{
+  const encabezado=`<div class="card rc-strip"><span><b>Despachado:</b> ${rec.cifras.despachado} cajas</span><span><b>Recibido:</b> ${rec.cifras.entregado}</span><span><b>Promesa vigente:</b> v${rec.promesa_vigente.version} (${rec.promesa_vigente.partes.map(p=>`${p.cajas} el ${h.day(p.fecha)}`).join(' · ')})</span></div>`;
+  const tablaC=c?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Cajas listas</th></tr></thead><tbody>${c.lineas.map(l=>`<tr><td>${h.esc(nom(n,l.id_producto))}</td><td>${l.cajas}</td></tr>`).join('')}</tbody></table></div>`:'';
+  const planForm=`<div class="rc-form"><label class="field">Vehículo <select data-veh>${rec.flota.map(v=>`<option value="${h.esc(v.id)}" ${v.id===c?.vehiculo_sugerido?'selected':''}>${h.esc(v.tipo)} · ${v.capacidad_kg.toLocaleString('es-PE')} kg / ${v.capacidad_m3} m³</option>`).join('')}</select></label>
+    <label class="field">Ventana horaria <select data-ventana>${rec.ventanas.map(v=>`<option>${h.esc(v)}</option>`).join('')}</select></label>
+    <label class="field">Fecha de salida (opcional) <input class="rc-num" style="width:155px" type="date" data-despacho-fecha min="${h.esc(hoy)}" aria-label="Fecha de traslado"/></label></div>`;
+  let acciones='';
+  if(c){
+    if(w.activo){
+      if(!d.borrador||d.guia)acciones='<div class="notice warn">Almacén debe crear primero un borrador para esta carga.</div>';
+      else if(!d.plan)acciones=planForm+`<div class="rc-acciones">${h.button('Confirmar planificación TMS','data-rec="tms_planificar"','primary')}</div>`;
+      else if(!d.emision)acciones=`<div class="notice">✓ Plan confirmado: ${h.esc(d.plan.transporte.vehiculo_tipo)} · ${h.esc(d.plan.transporte.conductor)} · ${h.day(d.plan.fecha)}. <b>Esperando emisión de la guía desde Almacén.</b></div>`;
+      else if(!d.guia)acciones=`<div class="notice">✓ Guía ${h.esc(d.emision.numero)} emitida en Almacén. ${h.button('Ver guía',`data-doc="guia" data-id="${h.esc(d.emision.id_evento)}"`,'outline')}</div><div class="rc-acciones">${h.button('Confirmar salida con guía emitida','data-rec="despachar"','primary')}</div>`;
+      else acciones='<div class="notice">Salida registrada. Consulte las guías y la entrega.</div>';
+    }else acciones=planForm+`<div class="rc-acciones">${h.button('Aceptar carga y despachar','data-rec="despachar"','primary')}</div><small class="rc-nota">Pedido anterior a WMS 03: mantiene el recorrido simplificado por compatibilidad.</small>`;
+  }else acciones='<div class="card empty">No hay carga pendiente. Almacén debe completar picking y packing para el siguiente despacho.</div>';
+  const viajes=rec.guias.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Guía</th><th>Cajas</th><th>Fecha de salida</th><th>Vehículo / conductor</th><th>Seguimiento</th><th>Documento</th><th>Recepción POD</th></tr></thead><tbody>${rec.guias.map(g=>{
     const t=g.transporte||{},r=recepcionDe(g.id).at(-1),k=r?.constancia;
-    const pod=g.estado==='ENTREGADA'?`${h.esc(k?`Recibió ${k.recibido_por} a las ${k.hora}`:'Recibida')}`
-      :`<div class="rc-pod"><input class="rc-num" style="width:150px" data-pod-nombre="${h.esc(g.id)}" placeholder="¿Quién recibe?" maxlength="80" aria-label="Nombre de quien recibe"/><input class="rc-num" style="width:90px" type="time" data-pod-hora="${h.esc(g.id)}" value="10:00" aria-label="Hora de entrega"/>${h.button('Registrar entrega',`data-rec="recepcion" data-guia="${h.esc(g.id)}"`,'primary')}</div>`;
-    return `<tr><td>${h.esc(g.numero)}</td><td>${total(g.lineas)}</td><td>${h.day(g.fecha)}</td><td>${h.esc(t.vehiculo_tipo||'—')}${t.conductor?` · ${h.esc(t.conductor)}`:''}<br/><small>${h.esc(t.ventana||'')}</small></td><td>${h.badge(g.estado==='ENTREGADA'?'Entregada':'En ruta',g.estado==='ENTREGADA'?'success':'warn')}</td><td>${h.button('Ver guía',`data-doc="guia" data-id="${h.esc(g.id)}"`,'outline')}</td><td>${pod}</td></tr>`;}).join('')}</tbody></table></div>`
-    :'<div class="card empty">Todavía no hay guías despachadas.</div>';
-  return `${h.head('🚚','Agente de Transporte','Acepta la carga, planifica vehículo y ruta, despacha con guía de remisión y cierra con la constancia de entrega.')}
-  <div class="card rc-strip"><span><b>Despachado:</b> ${rec.cifras.despachado} cajas</span><span><b>Recibido por el cliente:</b> ${rec.cifras.entregado}</span><span><b>Promesa vigente:</b> v${rec.promesa_vigente.version} (${rec.promesa_vigente.partes.map(p=>`${p.cajas} el ${h.day(p.fecha)}`).join(' · ')})</span></div>
-  ${carga}
-  <section class="card rc-bloque"><h2>Despachos y entregas</h2>${entregas}
-  <small class="rc-nota">La entrega se acredita con la constancia (POD): nombre de quien recibe y hora real; una hora estimada no acredita la entrega. No se puede recibir más de lo que salió con guía y el OTIF se recalcula con cada recepción.</small></section>
-  <div class="notice">Transporte, rutas, peso y volumen son simulados (supuestos sintéticos): no hay seguimiento GPS ni transportista real.</div>`;
+    const pod=g.estado==='ENTREGADA'?h.esc(k?`Recibió ${k.recibido_por} · ${k.hora}`:'Recepción registrada')
+      :`<div class="rc-pod"><input class="rc-num" style="width:145px" data-pod-nombre="${h.esc(g.id)}" placeholder="Quién recibió" maxlength="80"/><input class="rc-num" style="width:90px" type="time" data-pod-hora="${h.esc(g.id)}" value="10:00"/>${h.button('Confirmar entrega',`data-rec="recepcion" data-guia="${h.esc(g.id)}"`,'primary')}</div>`;
+    return `<tr><td><b>${h.esc(g.numero)}</b></td><td>${(g.lineas||[]).reduce((a,l)=>a+Number(l.cajas),0)}</td><td>${h.day(g.fecha)}</td><td>${h.esc(t.vehiculo_tipo||'—')}<br/><small>${h.esc(t.conductor||'—')}</small></td><td>${h.badge(g.estado==='ENTREGADA'?'ENTREGADA (POD)':'EN RUTA',g.estado==='ENTREGADA'?'success':'warn')}</td><td>${h.button('Ver guía',`data-doc="guia" data-id="${h.esc(g.id)}"`,'outline')}</td><td>${pod}</td></tr>`;
+  }).join('')}</tbody></table></div>`:'<div class="card empty">No hay despachos registrados todavía.</div>';
+  return `${h.head('🚚','Agente de Transporte','TMS: recibe la carga WMS, valida vehículo y ventana, confirma el viaje y registra el POD.')}
+    ${encabezado}
+    <section class="card rc-bloque"><h2>🚚 Planificación de la carga WMS → TMS</h2>
+    ${c?`<p>${c.cajas} cajas · ${Number(c.peso_kg).toLocaleString('es-PE')} kg · ${c.volumen_m3} m³ (estimados)</p>${tablaC}`:''}
+    ${acciones}
+    <p class="rc-nota">Vehículos, conductores, distancias y pesos son supuestos académicos. La capacidad se valida en kg y m³; sin plan ni guía simulada no sale un pedido nuevo WMS 03.</p></section>
+    <section class="card rc-bloque"><h2>📑 Guía y situación del traslado</h2>
+      ${d.borrador?`<p>Borrador WMS: ${d.borrador.carga.cajas} cajas · ${d.plan?'Plan TMS confirmado':'Pendiente de planificación'}.</p>`:''}
+      ${d.emision?`<p>Guía ${h.esc(d.emision.numero)} emitida por Almacén; seguimiento logístico: <b>${h.esc(d.estado)}</b>. Se conserva el documento emitido; el POD registra la recepción por separado.</p>`:''}
+      ${viajes}
+    </section>
+    ${bitacoraArea(rec,h,'TMS')}
+    <div class="notice">Prototipo académico sin conexión a SUNAT ni GPS. El documento es sintético; no constituye una GRE válida.</div>`;
 }
 
 // ---------- Agente de Mantenimiento ----------
@@ -234,14 +286,15 @@ export function documento(tipo,id,rec,productos,h){
   const nombre=i=>prod[i]?.nombre||i;
   const ref='PED-'+String(rec.pedido.id_pedido).slice(0,8).toUpperCase();
   if(tipo==='guia'){
-    const g=rec.guias.find(x=>x.id===id);if(!g)return null;
+    const emitida=rec.documentacion?.emision;
+    const g=rec.guias.find(x=>x.id===id)||(emitida?.id_evento===id?{id,numero:emitida.numero,fecha:emitida.fecha,lineas:emitida.lineas,transporte:emitida.transporte,estado:'EMITIDA_SIMULADA'}:null);if(!g)return null;
     const recep=(rec.recepciones||[]).filter(r=>r.id_guia===g.id).at(-1),conformidad=recep?.constancia;
     const filas=g.lineas.map(l=>`<tr><td>${h.esc(nombre(l.id_producto))}</td><td>${h.esc(prod[l.id_producto]?.sku||'—')}</td><td class="n">${l.cajas}</td><td class="n">${prod[l.id_producto]?.unidades_caja?l.cajas*prod[l.id_producto].unidades_caja:'—'}</td></tr>`).join('');
     return {titulo:`Guía de remisión ${g.numero}`,html:`<article class="rc-doc">${cabeceraDoc('GUÍA DE REMISIÓN',g.numero,g.fecha,h)}
-    <div class="rc-doc-grid">${bloqueCliente(rec,h,'Destinatario')}<section class="rc-doc-bloque"><h3>Traslado</h3><p>Motivo: Venta<br/>Pedido: ${h.esc(ref)}<br/>Punto de partida: Almacén Gloria (simulado)<br/>${g.transporte?`Vehículo: ${h.esc(g.transporte.vehiculo_tipo)} · ${h.esc(g.transporte.conductor)}<br/>Ruta: ${h.esc(g.transporte.ruta.origen)} → ${h.esc(g.transporte.ruta.destino)} (≈ ${g.transporte.ruta.distancia_km} km)<br/>Ventana: ${h.esc(g.transporte.ventana)}<br/>Peso y volumen estimados: ${Number(g.transporte.peso_kg).toLocaleString('es-PE')} kg · ${g.transporte.volumen_m3} m³<br/>`:'Transporte: simulado<br/>'}Estado: <b>${g.estado==='ENTREGADA'?'Entregada y recibida por el cliente':'Despachada, pendiente de recepción'}</b></p></section></div>
+    <div class="rc-doc-grid">${bloqueCliente(rec,h,'Destinatario')}<section class="rc-doc-bloque"><h3>Traslado</h3><p>Motivo: Venta<br/>Pedido: ${h.esc(ref)}<br/>Punto de partida: Almacén Gloria (simulado)<br/>${g.transporte?`Vehículo: ${h.esc(g.transporte.vehiculo_tipo)} · ${h.esc(g.transporte.conductor)}<br/>Ruta: ${h.esc(g.transporte.ruta.origen)} → ${h.esc(g.transporte.ruta.destino)} (≈ ${g.transporte.ruta.distancia_km} km)<br/>Ventana: ${h.esc(g.transporte.ventana)}<br/>Peso y volumen estimados: ${Number(g.transporte.peso_kg).toLocaleString('es-PE')} kg · ${g.transporte.volumen_m3} m³<br/>`:'Transporte: simulado<br/>'}Estado: <b>${g.estado==='ENTREGADA'?'Entregada y recibida por el cliente':g.estado==='EMITIDA_SIMULADA'?'Emitida (simulada), aún sin despacho':'Despachada, pendiente de recepción'}</b></p></section></div>
     <table class="rc-doc-tabla"><thead><tr><th>Producto</th><th>SKU</th><th>Cajas</th><th>Unidades</th></tr></thead><tbody>${filas}</tbody><tfoot><tr><td colspan="2"><b>Total</b></td><td class="n"><b>${total(g.lineas)}</b></td><td></td></tr></tfoot></table>
     ${conformidad?`<section class="rc-doc-bloque"><h3>Conformidad del cliente (constancia de entrega)</h3><p>Recibió: <b>${h.esc(conformidad.recibido_por)}</b> · Hora: <b>${h.esc(conformidad.hora)}</b> · Fecha: <b>${h.esc(dmy(recep.fecha))}</b></p></section>`:'<section class="rc-doc-bloque"><h3>Conformidad del cliente</h3><p>Pendiente de constancia de entrega.</p></section>'}
-    ${pie(h,'La guía de remisión es el documento que respalda la salida del almacén. La factura solo puede emitirse por lo recibido con esta guía.')}</article>`};
+    ${pie(h,'Documento sintético académico, sin validez tributaria ni emisión ante SUNAT. La constancia POD actualiza el seguimiento logístico asociado a la guía; no modifica su contenido emitido.')}</article>`};
   }
   if(tipo==='factura'){
     const f=rec.facturas.find(x=>x.id===id);if(!f)return null;

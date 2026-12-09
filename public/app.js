@@ -1,8 +1,8 @@
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
-import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=pc4';
+import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=wms4';
 const ESCENARIO=new URLSearchParams(location.search).get('escenario');
-const ES_CASO_PC4=ESCENARIO==='pc4';
+const ES_CASO_PC4=ESCENARIO==='pc4'||ESCENARIO==='prueba';
 // El caso PC4 usa los mismos datos y fechas del caso PC3 (escenario del servidor) y le suma el pedido ya confirmado.
 const ES_CASO_PC3=ESCENARIO==='pc3'||ES_CASO_PC4;
 const PENDIENTE_MENSAJE_PC3='gloria_demo_pc3_mensaje_pendiente';
@@ -94,6 +94,9 @@ function recorridoView(v){
 const MENSAJES_REC={
   wms_picking:r=>`Picking registrado: ${r.cajas} cajas recogidas. Falta confirmar packing.`,
   wms_packing:r=>`Packing registrado: ${r.cajas} cajas embaladas. Consulta si requiere autorización comercial antes del despacho.`,
+  wms_borrador:r=>`Borrador de guía preparado en Almacén para ${r.cajas} cajas. Transporte debe planificar.`,
+  tms_planificar:r=>`Vehículo y ruta confirmados para el ${day(r.fecha)}. Almacén debe emitir la guía simulada.`,
+  wms_emitir_guia:r=>`Guía simulada ${r.numero} emitida por Almacén. Transporte ya puede registrar la salida.`,
   preparar:r=>r.completo?'Pedido preparado completo.':`Preparación registrada: faltan ${r.faltante_total} cajas.${r.solicitud?' El agente propuso una entrega parcial y la escaló a Jefatura Comercial.':''}`,
   liberar_calidad:r=>`Calidad liberó ${r.liberadas.reduce((t,x)=>t+x.cajas,0)} cajas de producción el ${day(r.fecha)}.`,
   despachar:r=>`Despachado con la guía ${r.numero}.`,confirmar_recepcion:()=>'Recepción confirmada. El OTIF se recalculó.',
@@ -107,6 +110,9 @@ async function accionRecorrido(el){
   const acciones={
     wms_picking:['wms_picking',{fecha:$('[data-wms-fecha]')?.value||undefined,lineas:$$('[data-wms-linea]').map(i=>({origen:i.dataset.wmsOrigen,referencia:i.dataset.wmsRef,id_producto:i.dataset.wmsProducto,cajas:Number(i.value||0)})).filter(l=>l.cajas>0)}],
     wms_packing:['wms_packing',{fecha:$('[data-wms-packing-fecha]')?.value||undefined}],
+    wms_borrador:['wms_borrador',{}],
+    tms_planificar:['tms_planificar',{vehiculo:$('[data-veh]')?.value||undefined,ventana:$('[data-ventana]')?.value||undefined,fecha:$('[data-despacho-fecha]')?.value||undefined}],
+    wms_emitir_guia:['wms_emitir_guia',{}],
     preparar:['preparar',{}],liberar_calidad:['liberar_calidad',{fecha:$('[data-calidad-fecha]')?.value||undefined}],
     preparar_manual:['preparar',{lineas:$$('[data-prep]').map(i=>({id_producto:i.dataset.prep,cajas:Number(i.value||0)})).filter(l=>l.cajas>0)}],
     despachar:['despachar',{vehiculo:$('[data-veh]')?.value||undefined,ventana:$('[data-ventana]')?.value||undefined,fecha:$('[data-despacho-fecha]')?.value||undefined}],recepcion:['confirmar_recepcion',{id_guia:el.dataset.guia,recibido_por:$(`[data-pod-nombre="${el.dataset.guia}"]`)?.value||'',hora:$(`[data-pod-hora="${el.dataset.guia}"]`)?.value||''}],facturar:['facturar',{}],conciliar:['conciliar',{}],
@@ -124,7 +130,7 @@ async function accionRecorrido(el){
 async function iniciarCasoPC4(){
   const d=await api('/api/recorrido',{method:'POST',body:{accion:'iniciar_caso_pc4'}});
   app.recorrido=d.seguimiento;app.view=vistaInicial();
-  toast(d.resultado.ya_iniciado?'El caso PC4 ya estaba iniciado.':'Caso PC4 listo: pedido confirmado de 360 cajas, prometido completo.');
+  toast(d.resultado.ya_iniciado?'La Prueba ya estaba iniciada.':'Prueba lista: pedido confirmado de 360 cajas y fechas académicas ajustadas.');
   await cargar({silencioso:true});
 }
 async function cargar({silencioso=false,recorridoListo=false}={}){
@@ -241,11 +247,9 @@ function panelCasoPC3(){
 const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 function fechaLarga(iso){const p=String(iso||'').slice(0,10).split('-').map(Number);return p.length===3&&p[1]?`${p[2]} de ${MESES[p[1]-1]}`:'';}
 function selectorEscenario(){
-  const normal=ES_CASO_PC3?'':' selected';
-  const pc3=ES_CASO_PC3&&!ES_CASO_PC4?' selected':'';const pc4=ES_CASO_PC4?' selected':'';
-  // Controles de quien presenta la demostración (no forman parte de lo que ve el cliente).
-  const acciones=`<span class="scenario-actions">${ES_CASO_PC4&&app.datos&&!pedidoActual()?'<button type="button" class="quick-btn" data-iniciar-pc4>▶ Iniciar caso PC4 · 360 cajas</button>':''}<button class="btn outline sm" type="button" data-nueva-simulacion title="Nueva sesión independiente con los mismos datos originales">↻ Nueva simulación</button></span>`;
-  return `<div class="scenario-nav" aria-label="Elegir modo de demostración"><span>Modo de demostración:</span><a class="scenario-link${normal}" href="/" ${!ES_CASO_PC3?'aria-current="page"':''}>Venta normal</a><a class="scenario-link${pc3}" href="/?escenario=pc3" ${ES_CASO_PC3&&!ES_CASO_PC4?'aria-current="page"':''}>Caso PC3 · 360 cajas</a><a class="scenario-link${pc4}" href="/?escenario=pc4" ${ES_CASO_PC4?'aria-current="page"':''}>Caso PC4 · 360 cajas</a>${acciones}</div>`;
+  const normal=ES_CASO_PC3?'':' selected',prueba=ES_CASO_PC3?' selected':'';
+  const acciones=`<span class="scenario-actions">${ES_CASO_PC4&&app.datos&&!pedidoActual()?'<button type="button" class="quick-btn" data-iniciar-pc4>▶ Iniciar prueba · 360 cajas</button>':''}<button class="btn outline sm" type="button" data-nueva-simulacion title="Crear una sesión académica independiente">↻ Nueva simulación</button></span>`;
+  return `<div class="scenario-nav" aria-label="Elegir modo de demostración"><span>Modo de demostración:</span><a class="scenario-link${normal}" href="/" ${!ES_CASO_PC3?'aria-current="page"':''}>Venta normal</a><a class="scenario-link${prueba}" href="/?escenario=prueba" ${ES_CASO_PC3?'aria-current="page"':''}>Prueba</a>${acciones}</div>`;
 }
 // En el caso PC4 el chat va a la izquierda y el seguimiento del pedido a la derecha.
 function chatView(){
