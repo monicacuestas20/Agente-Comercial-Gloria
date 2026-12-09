@@ -193,6 +193,15 @@ export function vistaTransporte(rec,h,n){
     ${c?`<p>${c.cajas} cajas · ${Number(c.peso_kg).toLocaleString('es-PE')} kg · ${c.volumen_m3} m³ (estimados)</p>${tablaC}`:''}
     ${acciones}
     <p class="rc-nota">Vehículos, conductores, distancias y pesos son supuestos académicos. La capacidad se valida en kg y m³; sin plan ni guía simulada no sale un pedido nuevo WMS 03.</p></section>
+    <section class="card rc-bloque"><h2>Plan de viaje y flota simulada</h2>
+      ${d.plan?`<div class="rc-grid2">
+      <div class="card rc-bloque"><b>Ruta y horario</b><p>${h.esc(d.plan.transporte.ruta?.origen||'Almacén')} → ${h.esc(d.plan.transporte.ruta?.destino||'Destino del pedido')}</p><p>Salida: ${h.day(d.plan.fecha)} · Ventana: ${h.esc(d.plan.transporte.ventana)}<br/>Distancia estimada: ${Number(d.plan.transporte.ruta?.distancia_km||0)} km · Duración: ${Number(d.plan.transporte.ruta?.tiempo_min||0)} min</p></div>
+      <div class="card rc-bloque"><b>Vehículo y conductor asignados</b><p>${h.esc(d.plan.transporte.vehiculo)} · ${h.esc(d.plan.transporte.vehiculo_tipo)}<br/>${h.esc(d.plan.transporte.conductor)}<br/>${Number(d.plan.transporte.peso_kg).toLocaleString('es-PE')} kg · ${d.plan.transporte.volumen_m3} m³</p></div></div>`:'<p class="rc-nota">Cuando el TMS confirma la planificación, aquí aparece la ruta y asignación de vehículo.</p>'}
+      <details><summary>Consultar capacidades de la flota de prueba</summary>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>Vehículo</th><th>Tipo</th><th>Capacidad (kg)</th><th>Capacidad (m³)</th><th>Conductor (demo)</th></tr></thead><tbody>
+      ${(rec.flota||[]).map(v=>`<tr><td>${h.esc(v.id)}</td><td>${h.esc(v.tipo)}</td><td>${Number(v.capacidad_kg).toLocaleString('es-PE')}</td><td>${v.capacidad_m3}</td><td>${h.esc(v.conductor)}</td></tr>`).join('')}
+      </tbody></table></div></details>
+    </section>
     <section class="card rc-bloque"><h2>📑 Guía y situación del traslado</h2>
       ${d.borrador?`<p>Borrador WMS: ${d.borrador.carga.cajas} cajas · ${d.plan?'Plan TMS confirmado':'Pendiente de planificación'}.</p>`:''}
       ${d.emision?`<p>Guía ${h.esc(d.emision.numero)} emitida por Almacén; seguimiento logístico: <b>${h.esc(d.estado)}</b>. Se conserva el documento emitido; el POD registra la recepción por separado.</p>`:''}
