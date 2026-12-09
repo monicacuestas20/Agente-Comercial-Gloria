@@ -92,6 +92,8 @@ function recorridoView(v){
   return {ag_comercial:vistaSeguimientoPersonal,ag_almacen:vistaAlmacen,ag_transporte:vistaTransporte,ag_finanzas:vistaFinanzas,evidencia:vistaEvidencia}[v](app.recorrido,hUI,n);
 }
 const MENSAJES_REC={
+  wms_picking:r=>`Picking registrado: ${r.cajas} cajas recogidas. Falta confirmar packing.`,
+  wms_packing:r=>`Packing registrado: ${r.cajas} cajas embaladas. Consulta si requiere autorización comercial antes del despacho.`,
   preparar:r=>r.completo?'Pedido preparado completo.':`Preparación registrada: faltan ${r.faltante_total} cajas.${r.solicitud?' El agente propuso una entrega parcial y la escaló a Jefatura Comercial.':''}`,
   liberar_calidad:r=>`Calidad liberó ${r.liberadas.reduce((t,x)=>t+x.cajas,0)} cajas de producción el ${day(r.fecha)}.`,
   despachar:r=>`Despachado con la guía ${r.numero}.`,confirmar_recepcion:()=>'Recepción confirmada. El OTIF se recalculó.',
@@ -103,6 +105,8 @@ async function accionRecorrido(el){
   const p=pedidoActual();if(!p)return toast('Primero confirma un pedido.',true);
   const sol=el.dataset.sol,comentario=$('[data-cambio-comentario]')?.value||'';
   const acciones={
+    wms_picking:['wms_picking',{fecha:$('[data-wms-fecha]')?.value||undefined,lineas:$('[data-wms-linea]').map(i=>({origen:i.dataset.wmsOrigen,referencia:i.dataset.wmsRef,id_producto:i.dataset.wmsProducto,cajas:Number(i.value||0)})).filter(l=>l.cajas>0)}],
+    wms_packing:['wms_packing',{fecha:$('[data-wms-packing-fecha]')?.value||undefined}],
     preparar:['preparar',{}],liberar_calidad:['liberar_calidad',{fecha:$('[data-calidad-fecha]')?.value||undefined}],
     preparar_manual:['preparar',{lineas:$$('[data-prep]').map(i=>({id_producto:i.dataset.prep,cajas:Number(i.value||0)})).filter(l=>l.cajas>0)}],
     despachar:['despachar',{vehiculo:$('[data-veh]')?.value||undefined,ventana:$('[data-ventana]')?.value||undefined,fecha:$('[data-despacho-fecha]')?.value||undefined}],recepcion:['confirmar_recepcion',{id_guia:el.dataset.guia,recibido_por:$(`[data-pod-nombre="${el.dataset.guia}"]`)?.value||'',hora:$(`[data-pod-hora="${el.dataset.guia}"]`)?.value||''}],facturar:['facturar',{}],conciliar:['conciliar',{}],

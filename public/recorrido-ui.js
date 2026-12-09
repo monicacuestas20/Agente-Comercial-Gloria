@@ -63,23 +63,52 @@ function panelVerificacionWms(rec,h,n){
 
 // ---------- Agente de Almacén ----------
 export function vistaAlmacen(rec,h,n){
-  const falta=rec.cifras.pedido-rec.cifras.preparado,prepararYa=rec.cifras.preparado>0;
-  const lista=rec.carga_pendiente,s=rec.solicitud;
-  const aviso=!s?(prepararYa&&falta>0?`<div class="notice warn">Faltan ${falta} cajas. Registra la preparación y el agente propondrá una entrega parcial.</div>`:'')
-    :['PENDIENTE_JEFATURA','APROBADA_JEFATURA'].includes(s.estado)?`<div class="notice warn">⚠ <strong>Solicitud de cambio de entrega enviada a Jefatura Comercial.</strong> Estado: ${s.estado==='APROBADA_JEFATURA'?'aprobada, falta la aceptación del cliente':s.aceptada_cliente?'el cliente aceptó, falta Jefatura':'pendiente de aprobación'}. <small>El agente propone; la aprobación del cambio es de una persona.</small></div>`
-    :s.estado==='APLICADA'?`<div class="notice">✓ Cambio de entrega aprobado y aceptado: rige la promesa renegociada (v${rec.promesa_vigente.version}).</div>`
-    :`<div class="notice error">La solicitud de cambio fue rechazada (${h.esc(s.estado.replaceAll('_',' ').toLowerCase())}). Rige la promesa original.</div>`;
-  const listo=lista?`<div class="notice">✓ <strong>${lista.cajas} cajas listas para despacho</strong> (${Number(lista.peso_kg).toLocaleString('es-PE')} kg · ${lista.volumen_m3} m³ estimados). El almacén termina aquí: <b>Transporte</b> acepta la carga y emite la guía de remisión. ${h.button('Ir a Transporte','data-view="ag_transporte"','secondary')}</div>`:'';
-  const picking=(rec.lotes||[]).length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Lote</th><th>Producto</th><th>Almacén</th><th>Cajas</th><th>Calidad</th><th>Vence</th></tr></thead><tbody>${rec.lotes.map(l=>`<tr><td>${h.esc(l.id_lote)}</td><td>${h.esc(nom(n,l.id_producto))}</td><td>${h.esc(l.almacen)}</td><td>${l.cajas}</td><td>${h.badge(l.calidad==='LIBERADO'?'Liberado':l.calidad,l.calidad==='LIBERADO'?'success':'warn')}</td><td>${h.day(l.fecha_vencimiento)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">No quedan lotes de stock reservados para este pedido.</div>';
-  return `${h.head('📦','Agente de Almacén','Revisa lotes liberados, prepara y embala. Termina cuando el pedido queda listo para despacho.')}
+  const s=rec.solicitud,lista=rec.carga_pendiente,w=rec.wms||{activo:false,picking:[],packing:[],pendiente_packing:[],cajas_recogidas:0,cajas_embaladas:0};
+  const legacy=rec.cifras.preparado>0&&!w.activo;
+  const aviso=!s?'':(['PENDIENTE_JEFATURA','APROBADA_JEFATURA'].includes(s.estado)
+    ?`<div class="notice warn">⚠ Cambio de promesa en revisión. Hasta que el cliente y Jefatura autoricen, no se permite el despacho parcial.</div>`
+    :s.estado==='APLICADA'?'<div class="notice">✓ Nueva promesa aceptada por el cliente y aprobada por Jefatura.</div>'
+    :`<div class="notice warn">La solicitud fue rechazada; sigue vigente la promesa anterior.</div>`);
+  const recogidoPorProducto={};
+  for(const x of w.picking||[])recogidoPorProducto[x.id_producto]=(recogidoPorProducto[x.id_producto]||0)+Number(x.cajas);
+  const capacidadRestante=Object.fromEntries(rec.lineas.map(l=>[l.id_producto,Math.max(0,l.pedido-(recogidoPorProducto[l.id_producto]||0))]));
+  const ocupadas=w.ocupadas||{};
+  const sugerir=(id,origen,ref,cajas)=>{
+    const key=`${origen}|${ref}|${id}`;
+    const cap=Math.min(Math.max(0,Number(cajas)-(ocupadas[key]||0)),capacidadRestante[id]||0);
+    capacidadRestante[id]-=cap;
+    return cap;
+  };
+  const filaLote=l=>{
+    const valido=l.calidad==='LIBERADO'&&l.fecha_vencimiento>rec.hoy;
+    const sugeridas=valido?sugerir(l.id_producto,'LOTE',l.id_lote,l.cajas):0;
+    return `<tr><td>${h.esc(nom(n,l.id_producto))}</td><td>${h.esc(l.id_lote)}<small> · Lote</small></td><td>${h.esc(l.almacen||'Sin ubicación')}</td><td>${l.cajas}</td><td>${h.badge(valido?'Liberado y vigente':'Bloqueado/no vigente',valido?'success':'warn')}</td><td>${h.day(l.fecha_vencimiento)}</td><td><input class="rc-num" type="number" min="0" max="${l.cajas}" step="1" value="${sugeridas}" data-wms-linea data-wms-origen="LOTE" data-wms-ref="${h.esc(l.id_lote)}" data-wms-producto="${h.esc(l.id_producto)}" aria-label="Cajas a recoger de ${h.esc(l.id_lote)}" ${valido?'':'disabled'}/></td></tr>`;
+  };
+  const filaProduccion=p=>{
+    const liberada=p.estado==='LIBERADA';
+    const sugeridas=liberada?sugerir(p.id_producto,'PRODUCCION',p.id_plan,p.cajas):0;
+    return `<tr><td>${h.esc(nom(n,p.id_producto))}</td><td>${h.esc(p.id_plan)} <small>· Producción</small></td><td>Salida de producción (simulada)</td><td>${p.cajas}</td><td>${h.badge(liberada?'Liberada QM':'Condicional QM',liberada?'success':'warn')}</td><td>Desde ${h.day(p.fecha_disponibilidad)}</td><td><input class="rc-num" type="number" min="0" max="${p.cajas}" step="1" value="${sugeridas}" data-wms-linea data-wms-origen="PRODUCCION" data-wms-ref="${h.esc(p.id_plan)}" data-wms-producto="${h.esc(p.id_producto)}" aria-label="Cajas a recoger de producción ${h.esc(p.id_plan)}" ${liberada?'':'disabled'}/></td></tr>`;
+  };
+  const origenes=[...(rec.lotes||[]).map(filaLote),...(rec.produccion||[]).map(filaProduccion)];
+  const picking=legacy?'<div class="notice warn">Este pedido se preparó con el recorrido anterior. Para probar picking y packing separados, inicia una nueva simulación y utiliza los botones WMS.</div>'
+    :`<div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Fuente</th><th>Ubicación registrada</th><th>Reservado</th><th>Calidad</th><th>Vigencia/disponibilidad</th><th>Recoger</th></tr></thead><tbody>${origenes.join('')||'<tr><td colspan="7">Sin existencias ni producción asignadas.</td></tr>'}</tbody></table></div>
+    <div class="rc-acciones"><label class="field">Fecha del picking <input class="rc-num" style="width:165px" type="date" data-wms-fecha value="${h.esc(rec.hoy)}" min="${h.esc(rec.hoy)}" aria-label="Fecha del picking"/></label>
+    ${h.button('✓ Confirmar picking por lote','data-rec="wms_picking"','primary')}</div>
+    <small class="rc-nota">El picking selecciona fuentes del pedido, en su fecha válida, y deja evidencia del lote/orden de producción, cantidad y almacén. No descuenta stock ni autoriza despacho. El campo «Ubicación» muestra el almacén registrado; pasillo y posición aún no están modelados.</small>`;
+  const pendientes=w.pendiente_packing||[];
+  const packing=legacy?'':`<div class="rc-strip"><span><b>Recogidas:</b> ${w.cajas_recogidas}</span><span><b>Embaladas:</b> ${w.cajas_embaladas}</span><span><b>Pendientes de embalaje:</b> ${pendientes.reduce((t,x)=>t+x.cajas,0)}</span></div>
+    ${pendientes.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Fuente recogida</th><th>Cajas pendientes</th><th>Fecha de picking</th></tr></thead><tbody>
+    ${pendientes.map(l=>`<tr><td>${h.esc(nom(n,l.id_producto))}</td><td>${h.esc(l.referencia)} (${h.esc(l.origen)})</td><td>${l.cajas}</td><td>${h.day(l.fecha_operacion)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="rc-acciones"><label class="field">Fecha del packing <input class="rc-num" style="width:165px" type="date" data-wms-packing-fecha value="${h.esc(w.primera_fecha_pendiente&&w.primera_fecha_pendiente>rec.hoy?w.primera_fecha_pendiente:rec.hoy)}" min="${h.esc(rec.hoy)}" aria-label="Fecha del embalaje"/></label>
+    ${h.button('✓ Confirmar packing de lo recogido','data-rec="wms_packing"','primary')}</div>`:'<div class="card empty">No hay cajas recogidas pendientes de embalaje.</div>'}
+    <small class="rc-nota">Solo al confirmar packing las cantidades pasan a «carga lista para Transporte». Si hay faltante, el ERP registra una propuesta de cambio de promesa que requiere decisiones humanas.</small>`;
+  const listo=lista?`<div class="notice">✓ <b>${lista.cajas} cajas embaladas y listas físicamente</b> (${Number(lista.peso_kg).toLocaleString('es-PE')} kg · ${lista.volumen_m3} m³ estimados). <strong>Listo NO equivale a despacho autorizado.</strong> ${h.button('Ir a Transporte','data-view="ag_transporte"','secondary')}</div>`:'';
+  return `${h.head('📦','Agente de Almacén','Verificación WMS → picking por fuente → packing → carga lista para Transporte.')}
   ${panelVerificacionWms(rec,h,n)}
-  <div class="card rc-strip"><span><b>Pedido:</b> ${rec.cifras.pedido} cajas</span><span><b>Preparado y embalado:</b> ${rec.cifras.preparado}</span><span><b>Listo para despacho:</b> ${lista?lista.cajas:0}</span><span><b>Estado:</b> ${h.badge(rec.pedido.estado.replaceAll('_',' '),'neutral')}</span><span>${h.button('Ver pedido',`data-doc="pedido" data-id="${h.esc(rec.pedido.id_pedido)}"`,'outline')}</span></div>
-  <div class="rc-grid2"><section class="card rc-bloque"><h2>Preparación y embalaje</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Pedido</th><th>Preparado</th><th>Faltante</th><th>Indicar preparado</th></tr></thead><tbody>
-  ${rec.lineas.map(l=>`<tr class="${prepararYa&&l.pedido>l.preparado?'rc-fila-alerta':''}"><td>${h.esc(nom(n,l.id_producto))}</td><td>${l.pedido}</td><td>${l.preparado}</td><td>${prepararYa||rec.lineas.some(x=>x.preparado>0)?l.pedido-l.preparado:'—'}</td><td><input class="rc-num" type="number" min="${l.despachado}" max="${l.pedido}" step="1" data-prep="${h.esc(l.id_producto)}" value="${l.preparado||''}" placeholder="${l.pedido}" aria-label="Cajas preparadas de ${h.esc(nom(n,l.id_producto))}"/></td></tr>`).join('')}</tbody></table></div>
-  <div class="rc-acciones">${h.button('Preparar y embalar con el stock reservado','data-rec="preparar"','primary')}${h.button('Registrar cantidades indicadas','data-rec="preparar_manual"','secondary')}</div>
-  <small class="rc-nota">«Registrar cantidades indicadas» sirve para dictar lo que se prepara (por ejemplo, 70 de 100). No puede superar el pedido ni lo que realmente hay: stock liberado por Calidad y producción ya liberada. Si hay diferencia, el agente la reporta y propone una entrega parcial.</small></section>
-  <section class="card rc-bloque"><h2>Picking: de dónde sale cada caja</h2>${picking}
-  <small class="rc-nota">Solo cuentan los lotes que siguen liberados por Calidad y vigentes. La ubicación se muestra a nivel de almacén y lote (pasillo y posición no se modelan en esta demo).</small></section></div>${listo}${produccionCalidad(rec,h,n)}${aviso}`;
+  <div class="card rc-strip"><span><b>Pedido:</b> ${rec.cifras.pedido} cajas</span><span><b>Picking:</b> ${w.cajas_recogidas||0}</span><span><b>Packing:</b> ${w.cajas_embaladas||0}</span><span><b>Listo para Transporte:</b> ${lista?lista.cajas:0}</span><span>${h.button('Ver pedido',`data-doc="pedido" data-id="${h.esc(rec.pedido.id_pedido)}"`,'outline')}</span></div>
+  <section class="card rc-bloque"><h2>1. Picking — recoger por lote o producción liberada</h2>${picking}</section>
+  <section class="card rc-bloque"><h2>2. Packing — confirmar cantidades embaladas</h2>${packing}</section>
+  ${listo}${aviso}${produccionCalidad(rec,h,n)}`;
 }
 
 // Producción asignada al pedido: solo cuenta para preparar y despachar cuando Calidad (QM) la libera, y nunca antes de su fecha.

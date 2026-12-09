@@ -28,10 +28,15 @@ test('Las vistas muestran la excepción: faltante, propuesta del agente y botone
   assert.ok(panel.includes('340 de 360 cajas preparadas')&&panel.includes('Aprobación del cambio de entrega')&&panel.includes('Responsable: Jefatura Comercial'));
   const msg=mensajeCambioEntrega(rec,h,n);
   for(const t of ['340 de las 360 cajas','entrega parcial','340 cajas el 14 de diciembre','20 cajas el 15 de diciembre','aprobación de Jefatura Comercial','data-rec="cliente_acepta"','data-rec="cliente_rechaza"'])assert.ok(msg.includes(t),`Falta: ${t}`);
-  const almacen=vistaAlmacen(rec,h,n);
-  assert.ok(almacen.includes('rc-fila-alerta')&&almacen.includes('340 cajas listas para despacho')&&almacen.includes('Solicitud de cambio de entrega enviada a Jefatura Comercial'));
-  assert.ok(!almacen.includes('data-rec="despachar"')); // el almacén ya no despacha: termina en «listo para despacho»
-  assert.ok(almacen.includes('Picking: de dónde sale cada caja')&&almacen.includes('LOT-PRD-001'));
+  
+const almacen=vistaAlmacen(rec,h,n);
+
+assert.ok(almacen.includes('340 cajas embaladas y listas físicamente'));
+assert.ok(almacen.includes('Cambio de promesa en revisión'));
+assert.ok(almacen.includes('Este pedido se preparó con el recorrido anterior'));
+assert.ok(almacen.includes('1. Picking') && almacen.includes('2. Packing'));
+assert.ok(!almacen.includes('data-rec="despachar"'));
+
   const transporte=vistaTransporte(rec,h,n);
   for(const t of ['Carga lista para despacho','340 cajas','4,080 kg','13.6 m³','Camión mediano (8 t) · 8,000 kg / 32 m³ (sugerido)','data-rec="despachar"','Aceptar carga y despachar','08:00–12:00'])assert.ok(transporte.includes(t),`Falta en Transporte: ${t}`);
   assert.ok(cambioEntregaJefatura(rec,h,n).includes('data-rec="jefatura_aprueba"'));
