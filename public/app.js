@@ -101,6 +101,9 @@ const MENSAJES_REC={
   tms_planificar:r=>`Vehículo y ruta confirmados para el ${day(r.fecha)}. Almacén puede emitir la guía de remisión.`,
   wms_emitir_guia:r=>`Guía ${r.numero} emitida por Almacén. Transporte ya puede registrar la salida.`,
   confirmar_ventana_recepcion:r=>r.ya_confirmada?'Este horario ya estaba confirmado.':`Horario de recepción confirmado para el ${day(r.fecha_entrega)}: ${r.ventana}.`,
+  solicitar_horario_comercial:r=>r.estado==='YA_SOLICITADA'?'Ya se solicitó este horario a Comercial.':
+    r.estado==='YA_CONFIRMADA'?'El cliente ya confirmó este horario.':
+    'Solicitud enviada a Comercial. El cliente deberá confirmar la ventana de recepción.',
   preparar:r=>r.completo?'Pedido preparado completo.':`Preparación registrada: faltan ${r.faltante_total} cajas.${r.solicitud?' El agente propuso una entrega parcial y la escaló a Jefatura Comercial.':''}`,
   liberar_calidad:r=>`Calidad liberó ${r.liberadas.reduce((t,x)=>t+x.cajas,0)} cajas de producción el ${day(r.fecha)}.`,
   despachar:r=>`Despachado con la guía ${r.numero}.`,confirmar_recepcion:()=>'Recepción confirmada. El OTIF se recalculó.',
@@ -117,6 +120,7 @@ async function accionRecorrido(el){
     wms_borrador:['wms_borrador',{}],
     tms_planificar:['tms_planificar',{vehiculo:$('[data-veh]')?.value||undefined,ventana:$('[data-ventana]')?.value||undefined,fecha:$('[data-despacho-fecha]')?.value||undefined}],
     wms_emitir_guia:['wms_emitir_guia',{}],
+    solicitar_horario:['solicitar_horario_comercial',{fecha_entrega:el.dataset.fechaEntrega}],
     confirmar_ventana:['confirmar_ventana_recepcion',{fecha_entrega:el.dataset.fechaEntrega,
       ventana:$('[data-confirmar-ventana="'+el.dataset.fechaEntrega+'"]')?.value||''}],
     preparar:['preparar',{}],liberar_calidad:['liberar_calidad',{fecha:$('[data-calidad-fecha]')?.value||undefined}],

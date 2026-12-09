@@ -2,7 +2,7 @@ import {enSimulacion,consulta} from '../lib/db.js';
 import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
 import {conRepo} from '../lib/recorrido-db.js';
 import {iniciarCasoPC4} from '../lib/caso-pc4.js';
-import {prepararPedido,registrarPickingWms,confirmarPackingWms,crearBorradorGuia,planificarTransporte,emitirGuiaSimulada,confirmarVentanaRecepcion,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento} from '../lib/recorrido.js';
+import {prepararPedido,registrarPickingWms,confirmarPackingWms,crearBorradorGuia,planificarTransporte,emitirGuiaSimulada,confirmarVentanaRecepcion,solicitarHorarioAComercial,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento} from '../lib/recorrido.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const id=(v,nombre)=>{if(typeof v!=='string'||!UUID.test(v))falla(`${nombre} inválido.`);return v;};
@@ -15,6 +15,7 @@ const acciones={
   wms_borrador:x=>comunes(x),
   tms_planificar:x=>({...comunes(x),fecha:x.fecha,vehiculo:x.vehiculo,ventana:x.ventana}),
   confirmar_ventana_recepcion:x=>({...comunes(x),fecha_entrega:x.fecha_entrega,ventana:x.ventana}),
+  solicitar_horario_comercial:x=>({...comunes(x),fecha_entrega:x.fecha_entrega}),
   wms_emitir_guia:x=>comunes(x),
   liberar_calidad:x=>({...comunes(x),fecha:x.fecha}),
   proponer_cambio_entrega:x=>({...comunes(x),lineas:x.lineas,motivo:x.motivo}),
@@ -27,7 +28,7 @@ const acciones={
   conciliar:x=>comunes(x)
 };
 const funciones={
-  preparar:prepararPedido,wms_picking:registrarPickingWms,wms_packing:confirmarPackingWms,wms_borrador:crearBorradorGuia,tms_planificar:planificarTransporte,wms_emitir_guia:emitirGuiaSimulada,confirmar_ventana_recepcion:confirmarVentanaRecepcion,proponer_cambio_entrega:proponerCambioEntrega,responder_cambio_entrega:responderClienteCambio,liberar_calidad:liberarProduccion,
+  preparar:prepararPedido,wms_picking:registrarPickingWms,wms_packing:confirmarPackingWms,wms_borrador:crearBorradorGuia,tms_planificar:planificarTransporte,wms_emitir_guia:emitirGuiaSimulada,confirmar_ventana_recepcion:confirmarVentanaRecepcion,solicitar_horario_comercial:solicitarHorarioAComercial,proponer_cambio_entrega:proponerCambioEntrega,responder_cambio_entrega:responderClienteCambio,liberar_calidad:liberarProduccion,
   decidir_cambio_entrega:decidirCambioEntrega,despachar,confirmar_recepcion:confirmarRecepcion,facturar,registrar_cobro:registrarCobro,conciliar:conciliarPedido
 };
 

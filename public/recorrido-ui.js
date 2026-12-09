@@ -74,6 +74,7 @@ export function panelVentanaCliente(rec,h){
       (rec.guias||[]).some(g=>g.fecha===v.fecha_entrega);
     return `<div class="rc-ventana-item"><div><strong>${h.day(v.fecha_entrega)}</strong> · ${parte?.cajas||0} cajas<br/>
     ${v.ventana?h.badge('Horario confirmado','success'):h.badge('Falta tu confirmación','warn')}
+    ${!v.ventana&&(rec.solicitudes_horario||[]).some(x=>x.fecha_entrega===v.fecha_entrega)?'<p class="notice warn">Transporte solicitó tu horario de recepción para planificar la entrega.</p>':''}
     ${v.ventana?`<p class="rc-ventana-valor">Disponible para recibir: ${h.esc(v.ventana)}</p>`:''}</div>
     ${cerrada?'<small>El traslado ya está planificado o realizado. Para cambios, comunícate con Comercial.</small>':
        `<div class="rc-ventana-acciones"><label class="field">${v.ventana?'Cambiar horario':'Horario en que puedes recibir'}
@@ -97,6 +98,7 @@ function resumenVentanasInternas(rec,h){
 // Estado de mensajes entre áreas. La hora de registro es diferente de la fecha operativa simulada.
 const ETIQUETA_EVENTO={
   CLIENTE_CONFIRMA_VENTANA:'Cliente confirmó horario de recepción',
+  TMS_SOLICITA_HORARIO_COMERCIAL:'Transporte solicitó horario a Comercial',
   WMS_BORRADOR_GUIA:'Almacén preparó documentación',
   TMS_PLAN_CONFIRMADO:'Transporte confirmó plan de viaje',
   WMS_GUIA_SIMULADA_EMITIDA:'Almacén emitió la guía',
@@ -105,6 +107,7 @@ const ETIQUETA_EVENTO={
 };
 const ETAPAS_INTEGRACION={
   CLIENTE_CONFIRMA_VENTANA:['Cliente','ERP / TMS','CONFIRMADA_CLIENTE'],
+  TMS_SOLICITA_HORARIO_COMERCIAL:['TMS','CRM / Comercial','PENDIENTE_CLIENTE'],
   WMS_PICKING_CONFIRMADO:['WMS','ERP','PICKING_OK'],
   WMS_PACKING_CONFIRMADO:['WMS','ERP','PACKING_OK'],
   WMS_BORRADOR_GUIA:['WMS','TMS','BORRADOR'],
@@ -211,6 +214,7 @@ export function vistaTransporte(rec,h,n){
   let cDesp=0;const fechaPendiente=(rec.promesa_vigente?.partes||[]).find(p=>{cDesp+=p.cajas;return rec.cifras.despachado<cDesp;})?.fecha;
   const vCliente=(rec.ventanas_recepcion||[]).find(v=>v.fecha_entrega===fechaPendiente)||null;
   const ventanaConfirmada=vCliente?.ventana||null;
+  const horarioSolicitado=(rec.solicitudes_horario||[]).some(s=>s.fecha_entrega===fechaPendiente);
   const recepcionDe=gid=>(rec.recepciones||[]).filter(r=>r.id_guia===gid);
   const encabezado=`<div class="card rc-strip"><span><b>Despachado:</b> ${rec.cifras.despachado} cajas</span><span><b>Recibido:</b> ${rec.cifras.entregado}</span><span><b>Promesa vigente:</b> v${rec.promesa_vigente.version} (${rec.promesa_vigente.partes.map(p=>`${p.cajas} el ${h.day(p.fecha)}`).join(' · ')})</span></div>`;
   const tablaC=c?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Cajas listas</th></tr></thead><tbody>${c.lineas.map(l=>`<tr><td>${h.esc(nom(n,l.id_producto))}</td><td>${l.cajas}</td></tr>`).join('')}</tbody></table></div>`:'';
@@ -218,7 +222,10 @@ export function vistaTransporte(rec,h,n){
   const planForm=w.activo?
     `${formVehiculo}<div class="rc-ventana-dato"><b>Fecha de entrega:</b> ${h.day(fechaPendiente)}<br/><b>Recepción del cliente:</b>
     ${ventanaConfirmada?h.badge(ventanaConfirmada,'success'):h.badge('Pendiente de confirmación','warn')}</div></div>
-    ${!ventanaConfirmada?'<p class="notice warn">Solicita al cliente confirmar el horario desde su portal antes de planificar el traslado.</p>':''}`:
+    ${!ventanaConfirmada?`<div class="notice warn">No hay horario confirmado para esta entrega. ${horarioSolicitado?
+      'La solicitud ya fue enviada a Comercial.': 'Comercial debe consultar la disponibilidad del cliente antes de planificar.'}</div>
+      <div class="rc-acciones">${horarioSolicitado?'':h.button('Solicitar horario a Comercial',`data-rec="solicitar_horario" data-fecha-entrega="${h.esc(fechaPendiente)}"`,'secondary')}
+      ${h.button('Abrir atención comercial','data-modo="cliente"','outline')}</div>`:''}`:
     `${formVehiculo}<label class="field">Horario operativo tentativo <select data-ventana><option value="">Sin seleccionar</option>${rec.ventanas.map(v=>`<option>${h.esc(v)}</option>`).join('')}</select></label>
     <label class="field">Fecha prevista del despacho <input class="rc-num" style="width:155px" type="date" data-despacho-fecha min="${h.esc(hoy)}" aria-label="Fecha de traslado"/></label></div>
     <p class="rc-nota">Horario operativo referencial: no representa una ventana de recepción confirmada por el cliente. Para operaciones nuevas, utiliza el recorrido con picking y packing.</p>`;
