@@ -48,6 +48,19 @@ export function mensajeCambioEntrega(rec,h,n){
   return `<div class="chat-row agente rc-msg"><div class="avatar">🤖</div><div class="bubble"><strong>Agente Comercial</strong><br/>${h.esc(faltaTxt)}Le propongo una <b>entrega parcial</b>: ${h.esc(porFecha)}. ${h.esc(estado)}${s.estado==='PENDIENTE_JEFATURA'&&!s.aceptada_cliente?' ¿Acepta?':''}<div class="msg-meta">Mensaje generado por reglas ERP/CRM · decisión humana pendiente</div></div></div>${botones}`;
 }
 
+function panelVerificacionWms(rec,h,n){
+  const filas=rec.verificacion_almacen||[];
+  if(!filas.length)return '';
+  const etiquetas={RIESGO:['Riesgo de faltante','error'],ATRASADA:['Entrega atrasada','error'],CONDICIONAL_QM:['Pendiente de Calidad','warn'],RESPALDADA:['Respaldada','success'],DESPACHADA:['Despachada','success']};
+  const enRiesgo=filas.filter(x=>['RIESGO','ATRASADA'].includes(x.estado));
+  const alerta=enRiesgo.length?`<div class="notice warn">⚠ <strong>Riesgo de entrega detectado antes del picking.</strong> El ERP simulado muestra ${enRiesgo.reduce((t,x)=>t+x.faltantes,0)} cajas sin respaldo suficiente para su fecha. Comercial y Planeamiento deben revisar una alternativa; Jefatura y el cliente autorizan cambios cuando corresponda. Esta consulta no modifica la promesa vigente.</div>`:'';
+  return `<section class="card rc-bloque" aria-label="Verificación previa WMS por fecha"><h2>Verificación previa de disponibilidad por fecha (WMS)</h2>
+  <p class="rc-nota">Se evalúa cada producto y fecha de la promesa vigente con las reservas del pedido, vencimientos, Calidad, producción asignada y despachos ya registrados. La producción condicional NO es stock físico.</p>
+  ${alerta}<div class="table-wrap"><table class="data-table"><thead><tr><th>Entrega</th><th>Producto</th><th>Requiere</th><th>Stock utilizable</th><th>Despachado</th><th>Producción liberada</th><th>Producción pendiente QM</th><th>Faltante</th><th>Resultado</th></tr></thead><tbody>
+  ${filas.map(x=>`<tr class="${['RIESGO','ATRASADA'].includes(x.estado)?'rc-fila-alerta':''}"><td>${h.day(x.fecha)}</td><td>${h.esc(nom(n,x.id_producto))}</td><td>${x.requeridas}</td><td>${x.fisico_vigente}</td><td>${x.despachadas}</td><td>${x.produccion_liberada}</td><td>${x.pendiente_calidad}</td><td>${x.faltantes}</td><td>${h.badge(...(etiquetas[x.estado]||[x.estado,'neutral']))}</td></tr>`).join('')}
+  </tbody></table></div><small class="rc-nota">Diagnóstico informativo: no reserva, no prepara ni despacha. Los controles operativos existentes siguen vigentes. La liberación de Calidad y la aprobación de una nueva promesa son decisiones separadas.</small></section>`;
+}
+
 // ---------- Agente de Almacén ----------
 export function vistaAlmacen(rec,h,n){
   const falta=rec.cifras.pedido-rec.cifras.preparado,prepararYa=rec.cifras.preparado>0;
@@ -59,6 +72,7 @@ export function vistaAlmacen(rec,h,n){
   const listo=lista?`<div class="notice">✓ <strong>${lista.cajas} cajas listas para despacho</strong> (${Number(lista.peso_kg).toLocaleString('es-PE')} kg · ${lista.volumen_m3} m³ estimados). El almacén termina aquí: <b>Transporte</b> acepta la carga y emite la guía de remisión. ${h.button('Ir a Transporte','data-view="ag_transporte"','secondary')}</div>`:'';
   const picking=(rec.lotes||[]).length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Lote</th><th>Producto</th><th>Almacén</th><th>Cajas</th><th>Calidad</th><th>Vence</th></tr></thead><tbody>${rec.lotes.map(l=>`<tr><td>${h.esc(l.id_lote)}</td><td>${h.esc(nom(n,l.id_producto))}</td><td>${h.esc(l.almacen)}</td><td>${l.cajas}</td><td>${h.badge(l.calidad==='LIBERADO'?'Liberado':l.calidad,l.calidad==='LIBERADO'?'success':'warn')}</td><td>${h.day(l.fecha_vencimiento)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">No quedan lotes de stock reservados para este pedido.</div>';
   return `${h.head('📦','Agente de Almacén','Revisa lotes liberados, prepara y embala. Termina cuando el pedido queda listo para despacho.')}
+  ${panelVerificacionWms(rec,h,n)}
   <div class="card rc-strip"><span><b>Pedido:</b> ${rec.cifras.pedido} cajas</span><span><b>Preparado y embalado:</b> ${rec.cifras.preparado}</span><span><b>Listo para despacho:</b> ${lista?lista.cajas:0}</span><span><b>Estado:</b> ${h.badge(rec.pedido.estado.replaceAll('_',' '),'neutral')}</span><span>${h.button('Ver pedido',`data-doc="pedido" data-id="${h.esc(rec.pedido.id_pedido)}"`,'outline')}</span></div>
   <div class="rc-grid2"><section class="card rc-bloque"><h2>Preparación y embalaje</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Pedido</th><th>Preparado</th><th>Faltante</th><th>Indicar preparado</th></tr></thead><tbody>
   ${rec.lineas.map(l=>`<tr class="${prepararYa&&l.pedido>l.preparado?'rc-fila-alerta':''}"><td>${h.esc(nom(n,l.id_producto))}</td><td>${l.pedido}</td><td>${l.preparado}</td><td>${prepararYa||rec.lineas.some(x=>x.preparado>0)?l.pedido-l.preparado:'—'}</td><td><input class="rc-num" type="number" min="${l.despachado}" max="${l.pedido}" step="1" data-prep="${h.esc(l.id_producto)}" value="${l.preparado||''}" placeholder="${l.pedido}" aria-label="Cajas preparadas de ${h.esc(nom(n,l.id_producto))}"/></td></tr>`).join('')}</tbody></table></div>
