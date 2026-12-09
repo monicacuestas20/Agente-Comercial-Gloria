@@ -61,8 +61,9 @@ test('servidor prioriza contexto PC3 antes que interpretar cantidad adicional',(
   assert.ok(src.includes('mensajeFaltantePC3()'));
 });
 
-test('UI informa al usuario cuando usa reglas ERP/CRM sin consumir cuota',()=>{
+test('UI muestra mensajes comerciales claros sin detalles técnicos de consumo de IA',()=>{
   const ui=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(ui,/reglas_contextuales/);
-  assert.match(ui,/sin consumir cuota de IA/);
+  assert.match(ui,/Consulta verificada mediante las reglas del sistema comercial/);
+  assert.doesNotMatch(ui,/sin consumir cuota de IA/);
 });
