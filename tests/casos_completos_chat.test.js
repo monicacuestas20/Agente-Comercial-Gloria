@@ -59,7 +59,8 @@ test('Recorridos manuales completos: normal, PC3 y aprobación de Jefatura',{ski
   this.q.entregas=partes;this.q.entrega_aceptada=false;this.q.version++;
   return {mensaje:`Propuesta: ${partes.map(x=>`${x.cajas} cajas ${x.fecha}`).join('; ')}. Sujeta a logística y Calidad. ¿La aceptas?`,cotizacion:this.actualizar()};
  },
- async aceptarEntrega(){this.q.entrega_aceptada=true;this.q.version++;return {mensaje:'Se aceptó el esquema de entrega propuesto.',cotizacion:this.actualizar()};},
+ async aceptarEntrega(){this.q.entrega_aceptada=true;this.q.entregas=this.q.entregas.map(e=>({...e,ventana_recepcion:'08:00–12:00'}));this.q.version++;return {mensaje:'Se aceptó el esquema de entrega propuesto.',cotizacion:this.actualizar()};},
+ async confirmarHorarioEntrega(id,fecha,ventana){this.q.entregas=this.q.entregas.map(e=>e.fecha===fecha?{...e,ventana_recepcion:ventana}:e);this.q.version++;return {mensaje:'Horario confirmado',cotizacion:this.actualizar()};},
  async definirPago(id,modo){this.q.forma_pago=modo;return {mensaje:modo==='CONTADO'?'Se seleccionó pago al contado.':'Se seleccionó crédito dentro de la línea aprobada.',cotizacion:this.actualizar()};},
  async confirmarDireccion(id,idDireccion){const d=this.direcciones.find(x=>x.id_direccion===idDireccion);assert.ok(d);Object.assign(this.q,{id_direccion:idDireccion,direccion:d.direccion,distrito:d.distrito,direccion_confirmada:true});this.q.version++;return {mensaje:`Dirección confirmada: ${d.direccion}, ${d.distrito}.`,cotizacion:this.actualizar()};},
  async solicitarDescuento(id,pct){this.q.aprobaciones=[{id_solicitud:'DESC-1',estado:'PENDIENTE_JEFATURA',solicitado_pct:pct}];this.q.estado='PENDIENTE_JEFATURA';return {mensaje:`Envié tu solicitud de ${pct} % a Jefatura Comercial.`,cotizacion:this.actualizar()};},
@@ -74,7 +75,7 @@ test('Recorridos manuales completos: normal, PC3 y aprobación de Jefatura',{ski
  }};
  m.reiniciar(false);globalThis.__casosChat=m;
  const dbCode="export const enSimulacion=(...a)=>globalThis.__casosChat.enSimulacion(...a);export const uno=(...a)=>globalThis.__casosChat.uno(...a);export const consulta=(...a)=>globalThis.__casosChat.consulta(...a);";
- const names=['contextoCliente','crearCotizacion','crearCotizacionLineas','modificarCotizacion','detalleCotizacion','solicitarDescuento','proponerEntrega','confirmarDireccion','definirPago','confirmarPedido','clienteRespondeDescuento','clienteRespondeCredito','aceptarEntrega','disponibilidad','cambiarLinea','cambiarLineas','listarAprobaciones','decidirCredito','decidirDescuento'];
+ const names=['contextoCliente','crearCotizacion','crearCotizacionLineas','modificarCotizacion','detalleCotizacion','solicitarDescuento','proponerEntrega','confirmarDireccion','definirPago','confirmarHorarioEntrega','confirmarPedido','clienteRespondeDescuento','clienteRespondeCredito','aceptarEntrega','disponibilidad','cambiarLinea','cambiarLineas','listarAprobaciones','decidirCredito','decidirDescuento'];
  const code=names.map(n=>`export const ${n}=(...a)=>globalThis.__casosChat.${n}(...a);`).join('\n');
  const url=x=>'data:text/javascript,'+encodeURIComponent(x);
  const hook=nodeModule.registerHooks({resolve(specifier,ctx,next){

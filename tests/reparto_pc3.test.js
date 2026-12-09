@@ -27,7 +27,7 @@ test('Caso PC3 registra el reparto antes de pedir aceptación',()=>{
   const ui=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.match(chat,/const reparto=await proponerEntrega\(q\.id_cotizacion,\{modo:'DOS_PARTES'\}\)/);
   assert.match(chat,/aceptaRepartoPropuesto\(texto,q\.entregas\)/);
-  assert.match(ui,/Fecha operativa:/);assert.doesNotMatch(ui,/>Prueba<\\/a>/);
+  assert.match(ui,/Fecha operativa:/);assert.doesNotMatch(ui,/>Prueba<\/a>/);
   assert.match(ui,/ES_CASO_PC4=ESCENARIO==='pc4'\|\|ESCENARIO==='prueba'/);
   assert.doesNotMatch(ui,/>Caso PC4 · 360 cajas<\/a>/);
   assert.match(ui,/diagnostico_groq/);
