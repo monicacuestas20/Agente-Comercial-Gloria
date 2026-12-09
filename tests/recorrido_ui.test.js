@@ -38,7 +38,7 @@ assert.ok(almacen.includes('1. Picking') && almacen.includes('2. Packing'));
 assert.ok(!almacen.includes('data-rec="despachar"'));
 
   const transporte=vistaTransporte(rec,h,n);
-  for(const t of ['Carga lista para despacho','340 cajas','4,080 kg','13.6 m³','Camión mediano (8 t) · 8,000 kg / 32 m³ (sugerido)','data-rec="despachar"','Aceptar carga y despachar','08:00–12:00'])assert.ok(transporte.includes(t),`Falta en Transporte: ${t}`);
+  for(const t of ['Carga lista para despacho','340 cajas','4,080 kg','13.6 m³','Camión mediano (8 t) · 8,000 kg / 32 m³ · Refrigerado (sugerido)','data-rec="despachar"','Aceptar carga y despachar','08:00–12:00'])assert.ok(transporte.includes(t),`Falta en Transporte: ${t}`);
   assert.ok(cambioEntregaJefatura(rec,h,n).includes('data-rec="jefatura_aprueba"'));
   assert.equal(cambioEntregaJefatura({solicitud:null},h,n),'');
 });
