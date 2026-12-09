@@ -26,6 +26,21 @@ export function repoMemoria({pedido,reservado=[],produccion:asignada=[]}){
       }
       for(const lista of [reservado,produccion])for(let i=lista.length-1;i>=0;i--)if(lista[i].cajas<=0)lista.splice(i,1);
     },
+    // WMS con fuentes: consumo EXACTO del lote seleccionado o del plan liberado.
+    async descontarStockPorFuente(id,fuentes,fecha){
+      for(const f of fuentes){
+        const lista=f.origen==='LOTE'?reservado:produccion;
+        const fuente=lista.find(x=>x.id_producto===f.id_producto&&
+          (f.origen==='LOTE'?(x.id_lote||'LOT-'+x.id_producto)===f.referencia:x.id_plan===f.referencia));
+        if(!fuente||Number(fuente.cajas)<Number(f.cajas)||
+          (f.origen==='LOTE'&&!valido(fuente,fecha))||
+          (f.origen==='PRODUCCION'&&(fuente.estado!=='LIBERADA'||fuente.fecha_disponibilidad>fecha)))
+          throw new Error('Fuente de almacén no disponible: '+f.referencia);
+        fuente.cajas-=Number(f.cajas);
+        inventario.salidas.push({...f});
+      }
+      for(const lista of [reservado,produccion])for(let i=lista.length-1;i>=0;i--)if(lista[i].cajas<=0)lista.splice(i,1);
+    },
     // Lotes asignados al pedido (picking): por defecto un lote por producto en el Almacén Central.
     async lotesReservados(){return clonar(reservado.map(r=>({id_lote:r.id_lote||'LOT-'+r.id_producto,id_producto:r.id_producto,almacen:r.almacen||'Almacén Central',calidad:r.calidad||'LIBERADO',fecha_vencimiento:r.vence||'2027-06-30',cajas:r.cajas})));},
     async ajustarDeuda(idCliente,monto){inventario.deuda=Math.round((inventario.deuda+monto)*100)/100;},
