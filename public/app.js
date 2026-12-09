@@ -1,6 +1,6 @@
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
-import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=wms4';
+import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal,panelVentanaCliente} from './recorrido-ui.js?v=wms4';
 const ESCENARIO=new URLSearchParams(location.search).get('escenario');
 const ES_CASO_PC4=ESCENARIO==='pc4'||ESCENARIO==='prueba';
 // El caso PC4 usa los mismos datos y fechas del caso PC3 (escenario del servidor) y le suma el pedido ya confirmado.
@@ -72,7 +72,7 @@ const VISTAS_REC=['ag_comercial','ag_almacen','ag_transporte','ag_mantenimiento'
 const hUI={esc,money,day,badge,button,head,fechaLarga:iso=>fechaLarga(iso)};
 const pedidoActual=()=>app.datos?.cliente?.pedidos?.[0]||null;
 // El recorrido solo se consulta donde se usa (no frena el resto de la aplicación ni exige el SQL 06 en la venta normal).
-function necesitaRecorrido(){return !!pedidoActual()&&(VISTAS_REC.includes(app.view)||app.view==='jefatura'||(ES_CASO_PC4&&app.view==='chat'));}
+function necesitaRecorrido(){return !!pedidoActual()&&(VISTAS_REC.includes(app.view)||app.view==='jefatura'||app.view==='chat'||app.view==='pedidos');}
 async function cargarRecorrido(){
   const p=pedidoActual();
   if(!p||!necesitaRecorrido()){app.recorrido=null;app.recorridoError=null;return;}
@@ -96,7 +96,8 @@ const MENSAJES_REC={
   wms_packing:r=>`Packing registrado: ${r.cajas} cajas embaladas. Consulta si requiere autorización comercial antes del despacho.`,
   wms_borrador:r=>`Borrador de guía preparado en Almacén para ${r.cajas} cajas. Transporte debe planificar.`,
   tms_planificar:r=>`Vehículo y ruta confirmados para el ${day(r.fecha)}. Almacén debe emitir la guía simulada.`,
-  wms_emitir_guia:r=>`Guía simulada ${r.numero} emitida por Almacén. Transporte ya puede registrar la salida.`,
+  wms_emitir_guia:r=>`Guía ${r.numero} emitida por Almacén. Transporte ya puede registrar la salida.`,
+  confirmar_ventana_recepcion:r=>r.ya_confirmada?'Este horario ya estaba confirmado.':`Horario de recepción confirmado para el ${day(r.fecha_entrega)}: ${r.ventana}.`,
   preparar:r=>r.completo?'Pedido preparado completo.':`Preparación registrada: faltan ${r.faltante_total} cajas.${r.solicitud?' El agente propuso una entrega parcial y la escaló a Jefatura Comercial.':''}`,
   liberar_calidad:r=>`Calidad liberó ${r.liberadas.reduce((t,x)=>t+x.cajas,0)} cajas de producción el ${day(r.fecha)}.`,
   despachar:r=>`Despachado con la guía ${r.numero}.`,confirmar_recepcion:()=>'Recepción confirmada. El OTIF se recalculó.',
@@ -113,6 +114,8 @@ async function accionRecorrido(el){
     wms_borrador:['wms_borrador',{}],
     tms_planificar:['tms_planificar',{vehiculo:$('[data-veh]')?.value||undefined,ventana:$('[data-ventana]')?.value||undefined,fecha:$('[data-despacho-fecha]')?.value||undefined}],
     wms_emitir_guia:['wms_emitir_guia',{}],
+    confirmar_ventana:['confirmar_ventana_recepcion',{fecha_entrega:el.dataset.fechaEntrega,
+      ventana:$('[data-confirmar-ventana="'+el.dataset.fechaEntrega+'"]')?.value||''}],
     preparar:['preparar',{}],liberar_calidad:['liberar_calidad',{fecha:$('[data-calidad-fecha]')?.value||undefined}],
     preparar_manual:['preparar',{lineas:$$('[data-prep]').map(i=>({id_producto:i.dataset.prep,cajas:Number(i.value||0)})).filter(l=>l.cajas>0)}],
     despachar:['despachar',{vehiculo:$('[data-veh]')?.value||undefined,ventana:$('[data-ventana]')?.value||undefined,fecha:$('[data-despacho-fecha]')?.value||undefined}],recepcion:['confirmar_recepcion',{id_guia:el.dataset.guia,recibido_por:$(`[data-pod-nombre="${el.dataset.guia}"]`)?.value||'',hora:$(`[data-pod-hora="${el.dataset.guia}"]`)?.value||''}],facturar:['facturar',{}],conciliar:['conciliar',{}],
@@ -254,9 +257,9 @@ function selectorEscenario(){
 // En el caso PC4 el chat va a la izquierda y el seguimiento del pedido a la derecha.
 function chatView(){
   const base=chatBase();
-  if(!ES_CASO_PC4)return base;
-  const estado=pedidoActual()&&app.recorrido?trackerCliente(app.recorrido,hUI):'';
-  return `<div class="rc-cliente">${base}${estado}</div>`;
+  const horarios=pedidoActual()&&app.recorrido?panelVentanaCliente(app.recorrido,hUI):'';
+  const estado=ES_CASO_PC4&&pedidoActual()&&app.recorrido?trackerCliente(app.recorrido,hUI):'';
+  return ES_CASO_PC4?`<div class="rc-cliente">${base}${horarios}${estado}</div>`:base+horarios;
 }
 function chatBase(){
   const mensajes=app.mensajes.length?app.mensajes:welcome();
@@ -309,7 +312,7 @@ function clientesView(){const c=app.datos.cliente;return `${head('♧','Clientes
   <p class="footnote">Los RUC, correos y teléfonos precargados son datos sintéticos. Un cliente nuevo empieza sin crédito y solicita evaluación opcional.</p>`;}
 function productosView(){return `${head('▣','Catálogo de productos','Solo leches Gloria · Imágenes ilustrativas del prototipo.')}<div class="cards">${app.datos.productos.map(p=>`<article class="card item-card"><img class="product-img" src="${esc(p.imagen)}" alt="Ilustración de ${esc(p.nombre)}"/><h3>${esc(p.nombre)}</h3><p>${esc(p.presentacion)} · SKU ${esc(p.sku)}</p><div class="smallinfo">Precio lista sin IGV: <strong>${money(p.precio)} / caja</strong></div><div class="card-actions">${button(quote()&&quote().estado!=='CONFIRMADA'?'Añadir a la cotización':'Cotizar producto',`data-producto-cotizar="${esc(p.id_producto)}"`,'primary')}</div></article>`).join('')}</div>`;}
 function cotizacionesView(){const arr=app.datos.cliente?.cotizaciones||[];return `${head('▤','Cotizaciones','Versiones y estados de negociación del cliente seleccionado.')}${barCliente()}<div class="toolbar">${button('+ Nueva cotización','data-fast="cotizar"','primary')}</div>${arr.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Creada</th><th>Versión</th><th>Producto</th><th>Cajas</th><th>Descuento</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${arr.map(q=>`<tr><td>${day(q.fecha_emision)}</td><td>V${q.version}</td><td>${esc(q.producto_nombre)}</td><td>${q.cantidad}</td><td>${q.descuento_pct}%</td><td>${money(q.total)}</td><td>${badge(q.estado,q.estado==='CONFIRMADA'?'success':'warn')}</td><td>${button('Continuar',`data-abrir-cotizacion="${esc(q.id_cotizacion)}"`,'secondary')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">Aún no hay cotizaciones para este cliente.</div>'}`;}
-function pedidosView(){const arr=app.datos.cliente?.pedidos||[];return `${head('▧','Pedidos','Solo se crean después de aprobaciones y aceptación del cliente.')}${barCliente()}${arr.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Fecha</th><th>Pedido</th><th>Estado</th><th>Total</th><th>Forma de pago</th><th>Entregas</th></tr></thead><tbody>${arr.map(p=>`<tr><td>${day(p.creado_en)}</td><td>${esc(p.id_pedido.slice(0,8).toUpperCase())}</td><td>${badge(p.estado,p.estado==='PROGRAMADO_CONDICIONAL'?'warn':'success')}</td><td>${money(p.total)}</td><td>${esc(p.forma_pago)}</td><td>${p.entregas.map(e=>`${esc(app.datos.productos.find(x=>x.id_producto===e.id_producto)?.nombre||'Leche')}: ${e.cajas} cajas (${day(e.fecha)})`).join(' / ')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">Aún no hay pedidos confirmados.</div>'}<div class="notice" style="margin-top:14px">Un pedido con producción programada se registra como <b>condicional</b> hasta la liberación de Calidad y la validación logística.</div>`;}
+function pedidosView(){const arr=app.datos.cliente?.pedidos||[];return `${head('▧','Pedidos','Solo se crean después de aprobaciones y aceptación del cliente.')}${barCliente()}${app.recorrido?panelVentanaCliente(app.recorrido,hUI):''}${arr.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Fecha</th><th>Pedido</th><th>Estado</th><th>Total</th><th>Forma de pago</th><th>Entregas</th></tr></thead><tbody>${arr.map(p=>`<tr><td>${day(p.creado_en)}</td><td>${esc(p.id_pedido.slice(0,8).toUpperCase())}</td><td>${badge(p.estado,p.estado==='PROGRAMADO_CONDICIONAL'?'warn':'success')}</td><td>${money(p.total)}</td><td>${esc(p.forma_pago)}</td><td>${p.entregas.map(e=>`${esc(app.datos.productos.find(x=>x.id_producto===e.id_producto)?.nombre||'Leche')}: ${e.cajas} cajas (${day(e.fecha)})`).join(' / ')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">Aún no hay pedidos confirmados.</div>'}<div class="notice" style="margin-top:14px">Un pedido con producción programada se registra como <b>condicional</b> hasta la liberación de Calidad y la validación logística.</div>`;}
 function stockView(){const l=app.datos.lotes||[];return `${head('◫','Stock y lotes','El ERP considera disponibles solo los lotes liberados por Calidad y no reservados.')}
   <div class="table-wrap"><table class="data-table"><thead><tr><th>Lote</th><th>Producto</th><th>Almacén</th><th>Cajas físicas</th><th>Calidad</th><th>Vencimiento</th></tr></thead><tbody>${l.map(x=>`<tr><td>${esc(x.id_lote)}</td><td>${esc(x.producto)}</td><td>${esc(x.almacen)}</td><td>${x.cajas}</td><td>${badge(x.calidad,x.calidad==='LIBERADO'?'success':'warn')}</td><td>${day(x.fecha_vencimiento)}</td></tr>`).join('')}</tbody></table></div><div class="notice" style="margin-top:14px">Ejemplo central: UHT tiene 250 cajas liberadas y otras 40 en inspección que <strong>NO</strong> se cuentan en la disponibilidad comercial. Las reservas de pedidos confirmados también descuentan stock.</div>`;}
 function produccionView(){const l=app.datos.planes||[];return `${head('▥','Plan de producción (PP-PI)','El agente consulta esta tabla al detectar un faltante de stock.')}

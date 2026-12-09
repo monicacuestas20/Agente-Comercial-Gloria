@@ -61,8 +61,42 @@ function panelVerificacionWms(rec,h,n){
   </tbody></table></div><small class="rc-nota">Diagnóstico informativo: no reserva, no prepara ni despacha. Los controles operativos existentes siguen vigentes. La liberación de Calidad y la aprobación de una nueva promesa son decisiones separadas.</small></section>`;
 }
 
+// Ventanas de recepción: el cliente confirma la disponibilidad; el TMS solo la consulta.
+export function panelVentanaCliente(rec,h){
+  const fechas=rec.ventanas_recepcion||[];
+  if(!fechas.length)return '';
+  const entregas=rec.promesa_vigente?.partes||[];
+  return `<section class="card rc-bloque rc-horarios-cliente"><h2>🕘 Confirma tu horario de recepción</h2>
+  <p>La fecha de entrega está acordada. Para programar el vehículo necesitamos saber en qué horario puedes recibirlo en tu dirección registrada.</p>
+  <div class="rc-ventanas-grid">
+  ${fechas.map(v=>{
+    const parte=entregas.find(p=>p.fecha===v.fecha_entrega),cerrada=(rec.documentacion?.plan?.fecha===v.fecha_entrega&&!rec.documentacion?.guia)||
+      (rec.guias||[]).some(g=>g.fecha===v.fecha_entrega);
+    return `<div class="rc-ventana-item"><div><strong>${h.day(v.fecha_entrega)}</strong> · ${parte?.cajas||0} cajas<br/>
+    ${v.ventana?h.badge('Horario confirmado','success'):h.badge('Falta tu confirmación','warn')}
+    ${v.ventana?`<p class="rc-ventana-valor">Recibimos de ${h.esc(v.ventana)}</p>`:''}</div>
+    ${cerrada?'<small>El traslado ya está planificado o realizado. Para cambios, comunícate con Comercial.</small>':
+       `<div class="rc-ventana-acciones"><label class="field">${v.ventana?'Cambiar horario':'Horario en que puedes recibir'}
+       <select data-confirmar-ventana="${h.esc(v.fecha_entrega)}" aria-label="Horario de recepción del ${h.day(v.fecha_entrega)}">
+       <option value="">Selecciona un horario</option>
+       ${(rec.ventanas||[]).map(w=>`<option value="${h.esc(w)}" ${w===v.ventana?'selected':''}>${h.esc(w)}</option>`).join('')}
+       </select></label>${h.button(v.ventana?'Guardar cambio':'Confirmar horario',`data-rec="confirmar_ventana" data-fecha-entrega="${h.esc(v.fecha_entrega)}"`,'primary')}</div>`}
+    </div>`;}).join('')}</div>
+  <small class="rc-nota">Este horario corresponde a la recepción en tu local, no a la salida del camión. La confirmación queda registrada en el pedido.</small></section>`;
+}
+function resumenVentanasInternas(rec,h){
+  const fechas=rec.ventanas_recepcion||[];
+  if(!fechas.length)return '';
+  return `<section class="card rc-bloque rc-ventanas-resumen"><h2>🕘 Horarios de recepción del cliente</h2>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Fecha acordada</th><th>Ventana de recepción</th><th>Estado</th><th>Origen</th></tr></thead><tbody>
+    ${fechas.map(v=>`<tr><td>${h.day(v.fecha_entrega)}</td><td><strong>${h.esc(v.ventana||'Por confirmar')}</strong></td><td>${h.badge(v.ventana?'Confirmada por el cliente':'Pendiente de confirmar',v.ventana?'success':'warn')}</td><td>Portal del cliente</td></tr>`).join('')}
+    </tbody></table></div>
+    ${fechas.some(v=>!v.ventana)?'<p class="notice warn">Hay entregas sin horario de recepción confirmado. Transporte no podrá finalizar la planificación de esas fechas hasta recibir la respuesta.</p>':''}
+  </section>`;
+}
 // Estado de mensajes entre áreas. La hora de registro es diferente de la fecha operativa simulada.
 const ETAPAS_INTEGRACION={
+  CLIENTE_CONFIRMA_VENTANA:['Cliente','ERP / TMS','CONFIRMADA_CLIENTE'],
   WMS_PICKING_CONFIRMADO:['WMS','ERP','PICKING_OK'],
   WMS_PACKING_CONFIRMADO:['WMS','ERP','PACKING_OK'],
   WMS_BORRADOR_GUIA:['WMS','TMS','BORRADOR'],
@@ -144,6 +178,7 @@ export function vistaAlmacen(rec,h,n){
   const listo=lista?`<div class="notice">✓ <b>${lista.cajas} cajas embaladas y listas físicamente</b> (${Number(lista.peso_kg).toLocaleString('es-PE')} kg · ${lista.volumen_m3} m³ estimados). <strong>Listo NO equivale a despacho autorizado.</strong> ${h.button('Ir a Transporte','data-view="ag_transporte"','secondary')}</div>`:'';
   return `${h.head('📦','Agente de Almacén','Verificación WMS → picking por fuente → packing → carga lista para Transporte.')}
   ${panelVerificacionWms(rec,h,n)}
+  ${resumenVentanasInternas(rec,h)}
   ${inventarioWms(rec,h,n)}
   <div class="card rc-strip"><span><b>Pedido:</b> ${rec.cifras.pedido} cajas</span><span><b>Picking:</b> ${w.cajas_recogidas||0}</span><span><b>Packing:</b> ${w.cajas_embaladas||0}</span><span><b>Listo para Transporte:</b> ${lista?lista.cajas:0}</span><span>${h.button('Ver pedido',`data-doc="pedido" data-id="${h.esc(rec.pedido.id_pedido)}"`,'outline')}</span></div>
   <section class="card rc-bloque"><h2>1. Picking — recoger por lote o producción liberada</h2>${picking}</section>
@@ -165,17 +200,25 @@ function produccionCalidad(rec,h,n){
 // ---------- Agente de Transporte ----------
 export function vistaTransporte(rec,h,n){
   const c=rec.carga_pendiente,hoy=rec.hoy,d=rec.documentacion||{},w=rec.wms||{};
+  let cDesp=0;const fechaPendiente=(rec.promesa_vigente?.partes||[]).find(p=>{cDesp+=p.cajas;return rec.cifras.despachado<cDesp;})?.fecha;
+  const vCliente=(rec.ventanas_recepcion||[]).find(v=>v.fecha_entrega===fechaPendiente)||null;
+  const ventanaConfirmada=vCliente?.ventana||null;
   const recepcionDe=gid=>(rec.recepciones||[]).filter(r=>r.id_guia===gid);
   const encabezado=`<div class="card rc-strip"><span><b>Despachado:</b> ${rec.cifras.despachado} cajas</span><span><b>Recibido:</b> ${rec.cifras.entregado}</span><span><b>Promesa vigente:</b> v${rec.promesa_vigente.version} (${rec.promesa_vigente.partes.map(p=>`${p.cajas} el ${h.day(p.fecha)}`).join(' · ')})</span></div>`;
   const tablaC=c?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Cajas listas</th></tr></thead><tbody>${c.lineas.map(l=>`<tr><td>${h.esc(nom(n,l.id_producto))}</td><td>${l.cajas}</td></tr>`).join('')}</tbody></table></div>`:'';
-  const planForm=`<div class="rc-form"><label class="field">Vehículo <select data-veh>${rec.flota.map(v=>`<option value="${h.esc(v.id)}" ${v.id===c?.vehiculo_sugerido?'selected':''}>${h.esc(v.tipo)} · ${v.capacidad_kg.toLocaleString('es-PE')} kg / ${v.capacidad_m3} m³ · ${v.refrigerado?'Refrigerado':'Seco'}${v.id===c?.vehiculo_sugerido?' (sugerido)':''}</option>`).join('')}</select></label>
-    <label class="field">Ventana horaria <select data-ventana>${rec.ventanas.map(v=>`<option>${h.esc(v)}</option>`).join('')}</select></label>
-    <label class="field">Fecha de salida (opcional) <input class="rc-num" style="width:155px" type="date" data-despacho-fecha min="${h.esc(hoy)}" aria-label="Fecha de traslado"/></label></div>`;
+  const formVehiculo=`<div class="rc-form"><label class="field">Vehículo <select data-veh>${rec.flota.map(v=>`<option value="${h.esc(v.id)}" ${v.id===c?.vehiculo_sugerido?'selected':''}>${h.esc(v.tipo)} · ${v.capacidad_kg.toLocaleString('es-PE')} kg / ${v.capacidad_m3} m³ · ${v.refrigerado?'Refrigerado':'Seco'}${v.id===c?.vehiculo_sugerido?' (sugerido)':''}</option>`).join('')}</select></label>`;
+  const planForm=w.activo?
+    `${formVehiculo}<div class="rc-ventana-dato"><b>Fecha de entrega:</b> ${h.day(fechaPendiente)}<br/><b>Recepción del cliente:</b>
+    ${ventanaConfirmada?h.badge(ventanaConfirmada,'success'):h.badge('Pendiente de confirmación','warn')}</div></div>
+    ${!ventanaConfirmada?'<p class="notice warn">Solicita al cliente confirmar el horario desde su portal antes de planificar el traslado.</p>':''}`:
+    `${formVehiculo}<label class="field">Horario operativo tentativo <select data-ventana><option value="">Sin seleccionar</option>${rec.ventanas.map(v=>`<option>${h.esc(v)}</option>`).join('')}</select></label>
+    <label class="field">Fecha prevista del despacho <input class="rc-num" style="width:155px" type="date" data-despacho-fecha min="${h.esc(hoy)}" aria-label="Fecha de traslado"/></label></div>
+    <p class="rc-nota">Horario operativo referencial: no representa una ventana de recepción confirmada por el cliente. Para operaciones nuevas, utiliza el recorrido con picking y packing.</p>`;
   let acciones='';
   if(c){
     if(w.activo){
       if(!d.borrador||d.guia)acciones='<div class="notice warn">Almacén debe crear primero un borrador para esta carga.</div>';
-      else if(!d.plan)acciones=planForm+`<div class="rc-acciones">${h.button('Confirmar planificación TMS','data-rec="tms_planificar"','primary')}</div>`;
+      else if(!d.plan)acciones=planForm+`<div class="rc-acciones">${h.button('Confirmar planificación',`data-rec="tms_planificar" ${ventanaConfirmada?'':'disabled'}`,'primary')}</div>`;
       else if(!d.emision)acciones=`<div class="notice">✓ Plan confirmado: ${h.esc(d.plan.transporte.vehiculo_tipo)} · ${h.esc(d.plan.transporte.conductor)} · ${h.day(d.plan.fecha)}. <b>Esperando emisión de la guía desde Almacén.</b></div>`;
       else if(!d.guia)acciones=`<div class="notice">✓ Guía ${h.esc(d.emision.numero)} emitida en Almacén. ${h.button('Ver guía',`data-doc="guia" data-id="${h.esc(d.emision.id_evento)}"`,'outline')}</div><div class="rc-acciones">${h.button('Confirmar salida con guía emitida','data-rec="despachar"','primary')}</div>`;
       else acciones='<div class="notice">Salida registrada. Consulte las guías y la entrega.</div>';
@@ -187,15 +230,19 @@ export function vistaTransporte(rec,h,n){
       :`<div class="rc-pod"><input class="rc-num" style="width:145px" data-pod-nombre="${h.esc(g.id)}" placeholder="Quién recibió" maxlength="80"/><input class="rc-num" style="width:90px" type="time" data-pod-hora="${h.esc(g.id)}" value="10:00"/>${h.button('Confirmar entrega',`data-rec="recepcion" data-guia="${h.esc(g.id)}"`,'primary')}</div>`;
     return `<tr><td><b>${h.esc(g.numero)}</b></td><td>${(g.lineas||[]).reduce((a,l)=>a+Number(l.cajas),0)}</td><td>${h.day(g.fecha)}</td><td>${h.esc(t.vehiculo_tipo||'—')}<br/><small>${h.esc(t.conductor||'—')}</small></td><td>${h.badge(g.estado==='ENTREGADA'?'ENTREGADA (POD)':'EN RUTA',g.estado==='ENTREGADA'?'success':'warn')}</td><td>${h.button('Ver guía',`data-doc="guia" data-id="${h.esc(g.id)}"`,'outline')}</td><td>${pod}</td></tr>`;
   }).join('')}</tbody></table></div>`:'<div class="card empty">No hay despachos registrados todavía.</div>';
-  return `${h.head('🚚','Agente de Transporte','TMS: recibe la carga WMS, valida vehículo y ventana, confirma el viaje y registra el POD.')}
+  return `${h.head('🚚','Agente de Transporte','Planificación de reparto, vehículos, documentación y constancias de entrega.')}
     ${encabezado}
     <section class="card rc-bloque"><h2>Carga lista para despacho · planificación TMS</h2>
     ${c?`<p>${c.cajas} cajas · ${Number(c.peso_kg).toLocaleString('es-PE')} kg · ${c.volumen_m3} m³ (estimados)${c.requiere_frio?' · Cadena de frío requerida':''}</p>${tablaC}`:''}
     ${acciones}
+    ${resumenVentanasInternas(rec,h)}
     <p class="rc-nota">Vehículos, conductores, distancias y pesos son supuestos académicos. La capacidad se valida en kg y m³; sin plan ni guía simulada no sale un pedido nuevo WMS 03.</p></section>
-    <section class="card rc-bloque"><h2>Plan de viaje y flota simulada</h2>
+    <section class="card rc-bloque"><h2>Plan de traslado y flota</h2>
       ${d.plan?`<div class="rc-grid2">
-      <div class="card rc-bloque"><b>Ruta y horario</b><p>${h.esc(d.plan.transporte.ruta?.origen||'Almacén')} → ${h.esc(d.plan.transporte.ruta?.destino||'Destino del pedido')}</p><p>Salida: ${h.day(d.plan.fecha)} · Ventana: ${h.esc(d.plan.transporte.ventana)}<br/>Distancia estimada: ${Number(d.plan.transporte.ruta?.distancia_km||0)} km · Duración: ${Number(d.plan.transporte.ruta?.tiempo_min||0)} min</p></div>
+      <div class="card rc-bloque"><b>Ruta y horario</b><p>${h.esc(d.plan.transporte.ruta?.origen||'Almacén')} → ${h.esc(d.plan.transporte.ruta?.destino||'Destino del pedido')}</p><p><b>Fecha de entrega:</b> ${h.day(d.plan.fecha)}<br/><b>Horario de recepción confirmado:</b> ${h.esc(d.plan.transporte.ventana_recepcion||d.plan.transporte.ventana)}
+      <br/><b>Salida estimada:</b> ${h.esc(d.plan.transporte.hora_salida_estimada||'Por definir')}
+      <br/><b>Llegada estimada:</b> ${h.esc(d.plan.transporte.hora_llegada_estimada||'Por definir')}
+      <br/><small>Ruta: ${Number(d.plan.transporte.ruta?.distancia_km||0)} km, ${Number(d.plan.transporte.ruta?.tiempo_min||0)} min estimados</small></p></div>
       <div class="card rc-bloque"><b>Vehículo y conductor asignados</b><p>${h.esc(d.plan.transporte.vehiculo)} · ${h.esc(d.plan.transporte.vehiculo_tipo)}<br/>${h.esc(d.plan.transporte.conductor)}<br/>${Number(d.plan.transporte.peso_kg).toLocaleString('es-PE')} kg · ${d.plan.transporte.volumen_m3} m³</p></div></div>`:'<p class="rc-nota">Cuando el TMS confirma la planificación, aquí aparece la ruta y asignación de vehículo.</p>'}
       <details><summary>Consultar capacidades de la flota de prueba</summary>
       <div class="table-wrap"><table class="data-table"><thead><tr><th>Vehículo</th><th>Tipo</th><th>Capacidad (kg)</th><th>Capacidad (m³)</th><th>Conservación</th><th>Conductor (demo)</th></tr></thead><tbody>

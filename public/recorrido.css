@@ -110,3 +110,14 @@ body.modo-cliente .top-tabs{visibility:hidden}
 .rc-form{display:flex;flex-wrap:wrap;gap:12px 18px;margin-top:12px;align-items:flex-end}
 .rc-form select{padding:7px 9px;border:1px solid #cbdcf4;border-radius:8px;min-width:220px}
 .rc-pod{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+/* Horarios de recepción: tarjeta para el cliente, lectura operativa para WMS/TMS. */
+.rc-horarios-cliente{border-left:4px solid #145bd8}
+.rc-ventanas-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:14px 0}
+.rc-ventana-item{padding:14px;border:1px solid #dce6f5;border-radius:10px;background:#f8fbff;display:flex;flex-direction:column;gap:12px}
+.rc-ventana-item .field select{width:100%;max-width:350px}
+.rc-ventana-acciones{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.rc-ventana-valor{margin:7px 0 0;color:#173b73;font-weight:600}
+.rc-ventana-dato{align-self:center;min-width:195px;line-height:1.9}
+.rc-ventanas-resumen .data-table{min-width:500px}
+@media(max-width:600px){.rc-ventana-acciones{align-items:stretch;flex-direction:column}}
