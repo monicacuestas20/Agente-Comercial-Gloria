@@ -1,6 +1,6 @@
 import { enSimulacion } from '../lib/db.js';
 import { respuesta,errorJson,metodo,falla } from '../lib/http.js';
-import {crearCotizacion,modificarCotizacion,solicitarDescuento,clienteRespondeDescuento,crearCliente,solicitarCredito,clienteRespondeCredito,proponerEntrega,aceptarEntrega,confirmarDireccion,definirPago,confirmarPedido,detalleCotizacion,cambiarLinea} from '../lib/service.js';
+import {crearCotizacion,modificarCotizacion,solicitarDescuento,clienteRespondeDescuento,crearCliente,solicitarCredito,clienteRespondeCredito,proponerEntrega,aceptarEntrega,confirmarDireccion,definirPago,confirmarPedido,detalleCotizacion,cambiarLinea,confirmarHorarioEntrega} from '../lib/service.js';
 const acciones={
   crear_cotizacion:x=>crearCotizacion(x.id_cliente,x.id_producto,x.cantidad),
   agregar_producto:x=>cambiarLinea(x.id_cotizacion,x.id_producto,x.cantidad,{modo:'AGREGAR'}),
@@ -14,6 +14,7 @@ const acciones={
   responder_credito:x=>clienteRespondeCredito(x.id_solicitud,!!x.aceptar),
   proponer_entrega:x=>proponerEntrega(x.id_cotizacion,x.datos||{}),
   aceptar_entrega:x=>aceptarEntrega(x.id_cotizacion,!!x.aceptar),
+  confirmar_horario_entrega:x=>confirmarHorarioEntrega(x.id_cotizacion,x.fecha_entrega,x.ventana),
   confirmar_direccion:x=>confirmarDireccion(x.id_cotizacion,x.id_direccion),
   definir_pago:x=>definirPago(x.id_cotizacion,x.modalidad),
   confirmar_pedido:x=>confirmarPedido(x.id_cotizacion),

@@ -16,8 +16,9 @@ import {pidePrecio,preferenciasPrecio,respuestaPrecios,respuestaTotalCotizacion}
 import {explicarStockDeCotizacion} from '../lib/respuesta-stock.js';
 import {confirmacionFlexible} from '../lib/flexibilidad.js';
 import {normalizar,recuperarContexto,leerTurno,estadoAnterior,esAfirmacion,esNegacion,productoExplicito,esConfirmacionCorta,confirmaReduccion,esAceptacionDescuento,ultimaRespuestaPidePedido,ultimaRespuestaPideDescuento,esAceptacionEntrega,esAceptacionEntregaIA,esAceptacionDireccion,coincideFechaPropuesta,esConsultaStock,esTodoStock,esPreguntaFaltanteEntrega,mencionaRepartoConAceptacion,aceptaRepartoPropuesto,detectarProducto,pideAgregarProducto,direccionCompleta} from '../lib/dialogo.js';
-import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,confirmarDireccion,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
+import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,confirmarDireccion,definirPago,confirmarHorarioEntrega,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
 import {repartoSugerido,fechaLimaHoy,sumarDias,fechaCobertura,MAX_DESCUENTO_AGENTE,MAX_DESCUENTO_JEFATURA} from '../lib/rules.js';
+import {horariosPendientes,interpretarHorario} from '../lib/horario-comercial.js';
 import {siguientePaso,estadoComercial,pendientesDescuento,resumenHabilitado,firmaCondiciones,confirmacionVigente,creditoInsuficiente} from '../lib/negociacion.js';
 
 let hoyRef=null;
@@ -91,6 +92,11 @@ function siguienteNatural(q,estado){
   if(aprobacion){estado.esperando=aprobacion.estado==='OFERTADO'?'ACEPTAR_DESCUENTO':'ESPERAR_JEFATURA';return siguientePaso(q);}
   if(!q.entregas?.length){estado.esperando='ELEGIR_ENTREGA';return propuesta(q,estado);}
   if(!q.entrega_aceptada){estado.esperando='ACEPTAR_ENTREGA';return `La entrega propuesta es ${q.entregas.map(x=>`${x.cajas} cajas de ${nombres[x.id_producto]||'leche'} el ${fecha(x.fecha)}`).join(' y ')}; quedará sujeta a la confirmación del despacho y, en lo que viene de producción, a la liberación de Calidad. ¿Aceptas estas fechas?`;}
+  const sinHorario=horariosPendientes(q.entregas||[]);
+  if(sinHorario.length){
+    estado.esperando='CONFIRMAR_HORARIO';
+    return `Además de la fecha, ¿en qué horario podrás recibir el pedido del ${fecha(sinHorario[0])} en tu local: de 08:00 a 12:00 o de 12:00 a 16:00? Debes confirmar un horario por fecha de entrega.`;
+  }
   if(q.forma_pago==='SIN_DEFINIR'){estado.esperando='ELEGIR_PAGO';return '¿Cómo prefieres pagar: al contado, con tu línea de crédito o con un adelanto del 40 % y el resto contra entrega?';}
   if(!estado.descuento_consultado&&!q.aprobaciones?.some(x=>x.estado!=='INVALIDADA')){estado.esperando='DESCUENTO_OPCIONAL';return '¿Quieres pedir algún descuento? Dime el porcentaje o escribe «sin descuento». Hasta 5 % lo puedo aplicar yo; si es más, lo consulto con Jefatura Comercial.';}
   if(!q.direccion_confirmada){
@@ -186,6 +192,19 @@ async function atender(req,res){
      // Nunca se acepta ni se propone una fecha que ya pasó.
      if(q)estado.esperando='ELEGIR_FECHA';
      mensaje=`El ${fecha(d.fechaPasada)} ya pasó (hoy es ${fecha(estado.hoy)}). ¿Para qué día te gustaría recibirlo? Puedes decirme, por ejemplo, «mañana», «el viernes» o una fecha exacta.`;
+   } else if(q&&q.entrega_aceptada&&!cerrado&&estado.esperando==='CONFIRMAR_HORARIO' &&
+     !/\b(?:cambiar|modificar|cancelar|agregar|quitar|precio|producto|cotizacion|stock|fecha|descuento|credito|pago)\b/.test(d.textoNormalizado)){
+     const elegida=interpretarHorario(texto);
+     if(!elegida){
+       mensaje=`Para coordinar el despacho, necesito tu horario de recepción: «08:00 a 12:00» o «12:00 a 16:00». ${siguienteNatural(q,estado)}`;
+     }else{
+       const fechaPendiente=horariosPendientes(q.entregas)[0];
+       if(!fechaPendiente){mensaje=siguienteNatural(q,estado);}
+       else{
+         const r=await confirmarHorarioEntrega(q.id_cotizacion,fechaPendiente,elegida);q=r.cotizacion;
+         mensaje=`Anoté que puedes recibir el ${fecha(fechaPendiente)} de ${elegida}. ${siguienteNatural(q,estado)}`;
+       }
+     }
    } else if(preguntaMantenimiento){
      // Explicación del caso: puede pedirse antes o después de cerrar el pedido.
      mensaje=`En el caso de demostración, la cerradora de latas tiene una parada programada de 2 horas el ${fecha(fechaCortePC3())} (VEN-CIE-001). Con ella, la capacidad de la línea baja de 19,200 a 17,600 cajas frente a 18,000 de carga: una brecha total de 400 cajas. Para La Alameda eso se traduce en un faltante de 20 cajas de evaporada el ${fecha(primeraEntregaPC3())}, que se cubren con la orden de producción OP-EVA-1711 el ${fecha(segundaEntregaPC3())}. Las 400 cajas son la brecha de capacidad de toda la línea; no son 400 cajas faltantes del pedido.`;
