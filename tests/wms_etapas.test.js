@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {estadoEtapasWms,validarPickingWms,validarPackingWms,EVENTO_PICKING,EVENTO_PACKING} from '../lib/wms-etapas.js';
-import {registrarPickingWms,confirmarPackingWms,despachar,liberarProduccion,seguimiento,decidirCambioEntrega,responderClienteCambio,prepararPedido,crearBorradorGuia,planificarTransporte,emitirGuiaSimulada} from '../lib/recorrido.js';
+import {registrarPickingWms,confirmarPackingWms,despachar,liberarProduccion,seguimiento,decidirCambioEntrega,responderClienteCambio,prepararPedido,crearBorradorGuia,planificarTransporte,emitirGuiaSimulada,confirmarRecepcion} from '../lib/recorrido.js';
 import {ubicacionDemo,estadoDocumental,EVENTO_BORRADOR,EVENTO_PLAN,EVENTO_EMISION} from '../lib/documentos-wms-tms.js';
 import {repoMemoria} from './repo_memoria.mjs';
 const VIE='2026-12-11',LUN='2026-12-14',MAR='2026-12-15',ID='pedido-wms';
@@ -143,6 +143,7 @@ test('WMS04: guía simulada emitida en Almacén precede a salida y no cambia con
   assert.equal(previa.documentacion.estado,'EMITIDA_SIMULADA');
   assert.equal(previa.cifras.despachado,0);
   assert.equal(previa.documentacion.emision.numero,'GR-001');
+  assert.equal(previa.documentacion.emision.fecha_emision,VIE,'La fecha de emisión no puede convertirse en la futura fecha de viaje');
   assert.equal(previa.documentacion.emision.id_evento,emision.id_evento);
   assert.equal(repo.tablas.guias_remision.length,0);
   await assert.rejects(()=>emitirGuiaSimulada(repo,h),/ya fue emitida/i);
@@ -153,6 +154,12 @@ test('WMS04: guía simulada emitida en Almacén precede a salida y no cambia con
   assert.equal(despues.documentacion.estado,'DESPACHADA');
   assert.equal(despues.documentacion.emision.numero,emision.numero);
   assert.equal(despues.documentacion.plan.transporte.vehiculo,'VEH-01');
+  await confirmarRecepcion(repo,{...h,id_guia:g.id,recibido_por:'Ana Pérez',hora:'10:00'});
+  const recibida=await seguimiento(repo,ID,h);
+  assert.equal(recibida.documentacion.estado,'ENTREGADA');
+  assert.equal(recibida.documentacion.emision.fecha_emision,VIE);
+  assert.equal(recibida.documentacion.emision.numero,emision.numero);
+  assert.equal(repo.tablas.guias_remision.length,1,'La entrega no crea una segunda guía');
   const acciones=repo.tablas.bitacora_eventos.map(b=>b.accion);
   assert.ok(acciones.indexOf(EVENTO_BORRADOR)<acciones.indexOf(EVENTO_PLAN));
   assert.ok(acciones.indexOf(EVENTO_PLAN)<acciones.indexOf(EVENTO_EMISION));
