@@ -189,7 +189,6 @@ export function vistaAlmacen(rec,h,n){
   const listo=lista?`<div class="notice">✓ <b>${lista.cajas} cajas embaladas y listas físicamente</b> (${Number(lista.peso_kg).toLocaleString('es-PE')} kg · ${lista.volumen_m3} m³ estimados). <strong>Listo NO equivale a despacho autorizado.</strong> ${h.button('Ir a Transporte','data-view="ag_transporte"','secondary')}</div>`:'';
   return `${h.head('📦','Agente de Almacén','Verificación WMS → picking por fuente → packing → carga lista para Transporte.')}
   ${panelVerificacionWms(rec,h,n)}
-  ${resumenVentanasInternas(rec,h)}
   ${inventarioWms(rec,h,n)}
   <div class="card rc-strip"><span><b>Pedido:</b> ${rec.cifras.pedido} cajas</span><span><b>Picking:</b> ${w.cajas_recogidas||0}</span><span><b>Packing:</b> ${w.cajas_embaladas||0}</span><span><b>Listo para Transporte:</b> ${lista?lista.cajas:0}</span><span>${h.button('Ver pedido',`data-doc="pedido" data-id="${h.esc(rec.pedido.id_pedido)}"`,'outline')}</span></div>
   <section class="card rc-bloque"><h2>1. Picking — recoger por lote o producción liberada</h2>${picking}</section>

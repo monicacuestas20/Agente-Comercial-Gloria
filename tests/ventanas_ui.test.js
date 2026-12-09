@@ -46,13 +46,16 @@ test('TMS: no ofrece una ventana automática; la interfaz desbloquea planificaci
   assert.match(t,/data-rec="tms_planificar" disabled/);
   assert.doesNotMatch(t,/<select data-ventana>/);
   let a=vistaAlmacen(seg,helpers,nombres);
-  assert.match(a,/Horarios de recepción del cliente/);
+  assert.doesNotMatch(a,/Horarios de recepción del cliente|Ventana de recepción|Por confirmar/);
+  assert.match(t,/Horarios de recepción del cliente/);
   await confirmarVentanaRecepcion(mem,{...h,fecha_entrega:FECHA,ventana:'08:00–12:00'});
   seg=await seguimiento(mem,ID,h);
   t=vistaTransporte(seg,helpers,nombres);
   assert.match(t,/data-rec="tms_planificar"/);
   assert.doesNotMatch(t,/data-rec="tms_planificar" disabled/);
   assert.match(t,/08:00–12:00/);
+  a=vistaAlmacen(seg,helpers,nombres);
+  assert.doesNotMatch(a,/Horarios de recepción del cliente|Ventana de recepción|08:00–12:00/);
   await planificarTransporte(mem,{...h,fecha:FECHA});
   t=vistaTransporte(await seguimiento(mem,ID,h),helpers,nombres);
   assert.match(t,/Horario de recepción confirmado/);
