@@ -259,7 +259,7 @@ function chatView(){
   const base=chatBase();
   const horarios=pedidoActual()&&app.recorrido?panelVentanaCliente(app.recorrido,hUI):'';
   const estado=ES_CASO_PC4&&pedidoActual()&&app.recorrido?trackerCliente(app.recorrido,hUI):'';
-  return ES_CASO_PC4?`<div class="rc-cliente">${base}${horarios}${estado}</div>`:base+horarios;
+  return ES_CASO_PC4?`<div class="rc-cliente">${horarios}${base}${estado}</div>`:horarios+base;
 }
 function chatBase(){
   const mensajes=app.mensajes.length?app.mensajes:welcome();
@@ -270,7 +270,7 @@ function chatBase(){
   <section class="card chat-card" aria-label="Conversación"><div class="chat-messages" id="chatHistory">${mensajes.map(m=>`<div class="chat-row ${m.rol==='cliente'?'client':'agente'}">${m.rol==='cliente'?'':'<div class="avatar">🤖</div>'}<div class="bubble">${esc(m.texto)}<div class="msg-meta">${m.fecha?new Date(m.fecha).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',timeZone:'America/Lima'}):''}</div></div></div>`).join('')}${ES_CASO_PC4&&app.recorrido?mensajeCambioEntrega(app.recorrido,hUI,nombresProducto(app.datos.productos)):''}</div></section>
   <div class="chat-actions">${qactions.map(([label,mensaje])=>`<button class="quick-btn" data-chat-suggest="${esc(mensaje)}">${esc(label)}</button>`).join('')}</div>
   <form id="chatForm" class="composer"><textarea id="chatMessage" placeholder="Escribe tu mensaje al Agente Comercial Gloria..." aria-label="Mensaje" rows="1" maxlength="1200" required></textarea><button title="Enviar" aria-label="Enviar mensaje" type="submit" ${app.busy?'disabled':''}>➤</button></form>
-  <p class="compact-note">${app.ultimoMotor==='groq'?`✓ ${app.ultimoProveedor==='deepseek'?'DeepSeek':'Groq'} respondió · Operaciones validadas por el backend`:app.ultimoMotor==='respaldo_groq'?`⚠ La IA no respondió (${esc(app.diagnosticoGroq||'causa por revisar')}). Modo guiado activo; revisa Vercel → Logs → /api/chat.`:app.ultimoMotor==='reglas_contextuales'?'✓ Consulta resuelta con reglas ERP/CRM verificadas (sin consumir cuota de IA).':app.ultimoMotor==='reglas_sin_groq'?'Modo guiado: falta configurar la clave de IA.':app.datos.con_groq?'IA configurada · Envía un mensaje para verificar la conexión':'Modo guiado: envía un mensaje para verificar la conexión.'}</p>
+  <p class="compact-note">${app.ultimoMotor==='groq'?'✓ Consulta atendida. Las operaciones comerciales se verifican antes de confirmarse.':app.ultimoMotor==='respaldo_groq'?'⚠ El asistente no está disponible por el momento. Puedes continuar con las opciones guiadas.':app.ultimoMotor==='reglas_contextuales'?'✓ Consulta verificada mediante las reglas del sistema comercial.':app.ultimoMotor==='reglas_sin_groq'?'Las opciones guiadas están disponibles para ayudarte.':app.datos.con_groq?'El asistente está disponible para consultas sobre tus pedidos.':'Puedes continuar utilizando las opciones guiadas.'}</p>
   ${creditoOferta()?creditoOferta():''}${mostrarResumenFinal(q)?summaryView(q):''}`;
 }
 function creditoOferta(){const c=app.datos.cliente?.creditos?.find(x=>x.estado==='OFERTADO');if(!c)return '';return `<section class="card panel" style="margin-top:12px"><strong>🏦 Finanzas respondió a tu solicitud</strong><p>Se ha autorizado ofrecer ${money(c.monto_ofrecido)} a ${c.plazo_ofrecido} días; la línea todavía no está activada.</p><div class="chat-actions">${button('Aceptar crédito',`data-responder-credit="${esc(c.id_solicitud)}" data-acepta="true"`,'primary')}${button('Rechazar oferta',`data-responder-credit="${esc(c.id_solicitud)}" data-acepta="false"`,'outline')}</div></section>`;}
