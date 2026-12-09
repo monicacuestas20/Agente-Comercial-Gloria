@@ -105,7 +105,7 @@ async function accionRecorrido(el){
   const p=pedidoActual();if(!p)return toast('Primero confirma un pedido.',true);
   const sol=el.dataset.sol,comentario=$('[data-cambio-comentario]')?.value||'';
   const acciones={
-    wms_picking:['wms_picking',{fecha:$('[data-wms-fecha]')?.value||undefined,lineas:$('[data-wms-linea]').map(i=>({origen:i.dataset.wmsOrigen,referencia:i.dataset.wmsRef,id_producto:i.dataset.wmsProducto,cajas:Number(i.value||0)})).filter(l=>l.cajas>0)}],
+    wms_picking:['wms_picking',{fecha:$('[data-wms-fecha]')?.value||undefined,lineas:$$('[data-wms-linea]').map(i=>({origen:i.dataset.wmsOrigen,referencia:i.dataset.wmsRef,id_producto:i.dataset.wmsProducto,cajas:Number(i.value||0)})).filter(l=>l.cajas>0)}],
     wms_packing:['wms_packing',{fecha:$('[data-wms-packing-fecha]')?.value||undefined}],
     preparar:['preparar',{}],liberar_calidad:['liberar_calidad',{fecha:$('[data-calidad-fecha]')?.value||undefined}],
     preparar_manual:['preparar',{lineas:$$('[data-prep]').map(i=>({id_producto:i.dataset.prep,cajas:Number(i.value||0)})).filter(l=>l.cajas>0)}],
