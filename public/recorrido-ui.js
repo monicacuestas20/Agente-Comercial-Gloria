@@ -168,7 +168,7 @@ export function vistaTransporte(rec,h,n){
   const recepcionDe=gid=>(rec.recepciones||[]).filter(r=>r.id_guia===gid);
   const encabezado=`<div class="card rc-strip"><span><b>Despachado:</b> ${rec.cifras.despachado} cajas</span><span><b>Recibido:</b> ${rec.cifras.entregado}</span><span><b>Promesa vigente:</b> v${rec.promesa_vigente.version} (${rec.promesa_vigente.partes.map(p=>`${p.cajas} el ${h.day(p.fecha)}`).join(' · ')})</span></div>`;
   const tablaC=c?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Cajas listas</th></tr></thead><tbody>${c.lineas.map(l=>`<tr><td>${h.esc(nom(n,l.id_producto))}</td><td>${l.cajas}</td></tr>`).join('')}</tbody></table></div>`:'';
-  const planForm=`<div class="rc-form"><label class="field">Vehículo <select data-veh>${rec.flota.map(v=>`<option value="${h.esc(v.id)}" ${v.id===c?.vehiculo_sugerido?'selected':''}>${h.esc(v.tipo)} · ${v.capacidad_kg.toLocaleString('es-PE')} kg / ${v.capacidad_m3} m³</option>`).join('')}</select></label>
+  const planForm=`<div class="rc-form"><label class="field">Vehículo <select data-veh>${rec.flota.map(v=>`<option value="${h.esc(v.id)}" ${v.id===c?.vehiculo_sugerido?'selected':''}>${h.esc(v.tipo)} · ${v.capacidad_kg.toLocaleString('es-PE')} kg / ${v.capacidad_m3} m³${v.id===c?.vehiculo_sugerido?' (sugerido)':''}</option>`).join('')}</select></label>
     <label class="field">Ventana horaria <select data-ventana>${rec.ventanas.map(v=>`<option>${h.esc(v)}</option>`).join('')}</select></label>
     <label class="field">Fecha de salida (opcional) <input class="rc-num" style="width:155px" type="date" data-despacho-fecha min="${h.esc(hoy)}" aria-label="Fecha de traslado"/></label></div>`;
   let acciones='';
@@ -189,7 +189,7 @@ export function vistaTransporte(rec,h,n){
   }).join('')}</tbody></table></div>`:'<div class="card empty">No hay despachos registrados todavía.</div>';
   return `${h.head('🚚','Agente de Transporte','TMS: recibe la carga WMS, valida vehículo y ventana, confirma el viaje y registra el POD.')}
     ${encabezado}
-    <section class="card rc-bloque"><h2>🚚 Planificación de la carga WMS → TMS</h2>
+    <section class="card rc-bloque"><h2>Carga lista para despacho · planificación TMS</h2>
     ${c?`<p>${c.cajas} cajas · ${Number(c.peso_kg).toLocaleString('es-PE')} kg · ${c.volumen_m3} m³ (estimados)</p>${tablaC}`:''}
     ${acciones}
     <p class="rc-nota">Vehículos, conductores, distancias y pesos son supuestos académicos. La capacidad se valida en kg y m³; sin plan ni guía simulada no sale un pedido nuevo WMS 03.</p></section>

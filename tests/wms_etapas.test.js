@@ -1,13 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {estadoEtapasWms,validarPickingWms,validarPackingWms,EVENTO_PICKING,EVENTO_PACKING} from '../lib/wms-etapas.js';
-import {registrarPickingWms,confirmarPackingWms,despachar,liberarProduccion,seguimiento,decidirCambioEntrega,responderClienteCambio,prepararPedido} from '../lib/recorrido.js';
+import {registrarPickingWms,confirmarPackingWms,despachar,liberarProduccion,seguimiento,decidirCambioEntrega,responderClienteCambio,prepararPedido,crearBorradorGuia,planificarTransporte,emitirGuiaSimulada} from '../lib/recorrido.js';
+import {ubicacionDemo,estadoDocumental,EVENTO_BORRADOR,EVENTO_PLAN,EVENTO_EMISION} from '../lib/documentos-wms-tms.js';
 import {repoMemoria} from './repo_memoria.mjs';
 const VIE='2026-12-11',LUN='2026-12-14',MAR='2026-12-15',ID='pedido-wms';
 const pedido=(lineas,entregas=lineas.map(l=>({id_producto:l.id_producto,cajas:l.cajas,fecha:LUN})))=>({id_pedido:ID,id_cliente:'CLI-LA-001',estado:'REGISTRADO',total:1000,forma_pago:'CONTADO',lineas:lineas.map(l=>({...l,precio_unitario:10,descuento_pct:0})),entregas});
 const h={id_pedido:ID,hoy:VIE};
 const elegir=(id_producto,cajas,origen='LOTE',referencia='LOT-'+id_producto)=>({id_producto,cajas,origen,referencia});
 const casoNormal=()=>repoMemoria({pedido:pedido([{id_producto:'PRD-001',cajas:60}]),reservado:[{id_producto:'PRD-001',cajas:60}]});
+const prepararGuia=async(repo,fecha=LUN)=>{
+  const borrador=await crearBorradorGuia(repo,h);
+  await planificarTransporte(repo,{...h,fecha,vehiculo:'VEH-01',ventana:'08:00–12:00'});
+  const emision=await emitirGuiaSimulada(repo,h);
+  return {borrador,emision};
+};
 
 test('WMS03: caso normal — picking por lote, packing y despacho',async()=>{
   const repo=casoNormal();
@@ -20,6 +27,8 @@ test('WMS03: caso normal — picking por lote, packing y despacho',async()=>{
   const s=await seguimiento(repo,ID,h);
   assert.deepEqual([s.wms.cajas_recogidas,s.wms.cajas_embaladas],[60,60]);
   assert.equal(s.wms.pendiente_packing.length,0);
+  await assert.rejects(()=>despachar(repo,h),/guía simulada/i);
+  await prepararGuia(repo);
   const g=await despachar(repo,h);
   assert.equal(g.lineas.reduce((t,l)=>t+l.cajas,0),60);
   assert.ok(s.wms.picking.some(x=>x.referencia==='LOT-PRD-001'));
@@ -69,15 +78,19 @@ test('WMS03: riesgo 360/340/20: sin aceptación y aprobación no hay despacho pa
   await registrarPickingWms(repo,{...h,lineas:[elegir('PRD-001',180),elegir('PRD-002',40),elegir('PRD-003',120)]});
   const r=await confirmarPackingWms(repo,h);
   assert.equal(r.cajas,340);assert.ok(r.preparacion.solicitud,'La excepción abre solicitud de cambio');
-  await assert.rejects(()=>despachar(repo,h),/bloqueado|parcial no autorizado/i);
+  await crearBorradorGuia(repo,h);
+  await planificarTransporte(repo,{...h,fecha:LUN});
+  await assert.rejects(()=>emitirGuiaSimulada(repo,h),/parcial no autorizado|pendiente/i);
   const sol=r.preparacion.solicitud;
   await decidirCambioEntrega(repo,{...h,id_solicitud:sol.id,decision:'APROBAR'});
   await responderClienteCambio(repo,{...h,id_solicitud:sol.id,aceptar:true});
+  await emitirGuiaSimulada(repo,h);
   const g=await despachar(repo,h);assert.equal(g.lineas.reduce((t,l)=>t+l.cajas,0),340);
   await liberarProduccion(repo,h);
   await assert.rejects(()=>registrarPickingWms(repo,{...h,lineas:[elegir('PRD-002',20,'PRODUCCION','PLAN-PRD-002')]}),/no está disponible hasta/i);
   await registrarPickingWms(repo,{...h,fecha:MAR,lineas:[elegir('PRD-002',20,'PRODUCCION','PLAN-PRD-002')]});
   await confirmarPackingWms(repo,{...h,fecha:MAR});
+  await prepararGuia(repo,MAR);
   const g2=await despachar(repo,h);
   assert.deepEqual(g2.lineas,[{id_producto:'PRD-002',cajas:20}]);
 });
@@ -88,6 +101,7 @@ test('WMS03: entregas parciales acordadas desde el inicio no requieren renegocia
   const p=await confirmarPackingWms(repo,h);
   assert.equal(p.cajas,40);
   assert.equal(p.preparacion.solicitud,null,'No debería proponerse cambiar una promesa ya parcial');
+  await prepararGuia(repo);
   const g=await despachar(repo,h);
   assert.equal(g.lineas.reduce((t,l)=>t+l.cajas,0),40);
 });
@@ -103,4 +117,56 @@ test('WMS03: el flujo legacy permanece compatible con los pedidos anteriores',as
 test('WMS03: validador puro distingue origen de lote y producción y prohíbe duplicados',()=>{
   const bit=[];
   assert.throws(()=>validarPickingWms({pedido:pedido([{id_producto:'PRD-002',cajas:60}]),lotes:[{id_lote:'LOT-A',id_producto:'PRD-002',calidad:'LIBERADO',fecha_vencimiento:'2027-08-01',cajas:60}],produccion:[],bitacora:bit,guias:[],fecha_operacion:VIE,lineas:[elegir('PRD-002',30,'LOTE','LOT-A'),elegir('PRD-002',30,'LOTE','LOT-A')]}),/misma fuente dos veces/i);
+});
+
+
+test('WMS04: un plan requiere borrador; Almacén no emite sin plan TMS',async()=>{
+  const repo=casoNormal();
+  await registrarPickingWms(repo,{...h,lineas:[elegir('PRD-001',60)]});
+  await confirmarPackingWms(repo,h);
+  await assert.rejects(()=>planificarTransporte(repo,{...h,fecha:LUN}),/borrador/i);
+  await assert.rejects(()=>emitirGuiaSimulada(repo,h),/Transporte debe confirmar/i);
+  const b=await crearBorradorGuia(repo,h);
+  assert.equal(b.cajas,60);
+  await assert.rejects(()=>crearBorradorGuia(repo,h),/borrador abierto/i);
+  await assert.rejects(()=>planificarTransporte(repo,{...h,fecha:LUN,vehiculo:'VEH-INVALIDO'}),/vehículo/i);
+  await planificarTransporte(repo,{...h,fecha:LUN});
+  await assert.rejects(()=>planificarTransporte(repo,{...h,fecha:LUN}),/ya tiene un plan/i);
+});
+
+test('WMS04: guía simulada emitida en Almacén precede a salida y no cambia con POD',async()=>{
+  const repo=casoNormal();
+  await registrarPickingWms(repo,{...h,lineas:[elegir('PRD-001',60)]});
+  await confirmarPackingWms(repo,h);
+  const {emision}=await prepararGuia(repo);
+  const previa=await seguimiento(repo,ID,h);
+  assert.equal(previa.documentacion.estado,'EMITIDA_SIMULADA');
+  assert.equal(previa.cifras.despachado,0);
+  assert.equal(previa.documentacion.emision.numero,'GR-001');
+  assert.equal(previa.documentacion.emision.id_evento,emision.id_evento);
+  assert.equal(repo.tablas.guias_remision.length,0);
+  await assert.rejects(()=>emitirGuiaSimulada(repo,h),/ya fue emitida/i);
+  const g=await despachar(repo,h);
+  assert.equal(g.numero,emision.numero);
+  assert.equal(g.fecha,emision.fecha);
+  const despues=await seguimiento(repo,ID,h);
+  assert.equal(despues.documentacion.estado,'DESPACHADA');
+  assert.equal(despues.documentacion.emision.numero,emision.numero);
+  assert.equal(despues.documentacion.plan.transporte.vehiculo,'VEH-01');
+  const acciones=repo.tablas.bitacora_eventos.map(b=>b.accion);
+  assert.ok(acciones.indexOf(EVENTO_BORRADOR)<acciones.indexOf(EVENTO_PLAN));
+  assert.ok(acciones.indexOf(EVENTO_PLAN)<acciones.indexOf(EVENTO_EMISION));
+});
+
+test('WMS04: ubicación sintética es estable por lote y no modifica inventario',async()=>{
+  const lote={id_lote:'LOT-PRD-001',id_producto:'PRD-001',almacen:'Almacén Central'};
+  assert.match(ubicacionDemo(lote),/^ATE-Z\d{2}-R\d{2}-P\d{2}$/);
+  assert.equal(ubicacionDemo(lote),ubicacionDemo({...lote}));
+  assert.match(ubicacionDemo({...lote,id_producto:'PRD-003'}),/^FRI-/);
+  const repo=casoNormal();
+  await registrarPickingWms(repo,{...h,lineas:[elegir('PRD-001',60)]});
+  const s=await seguimiento(repo,ID,h);
+  assert.equal(s.wms.picking[0].ubicacion,ubicacionDemo(lote));
+  assert.equal(s.inventario[0].ubicacion,ubicacionDemo(lote));
+  assert.equal(s.cifras.despachado,0);
 });
