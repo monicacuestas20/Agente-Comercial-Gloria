@@ -33,7 +33,7 @@ const almacen=vistaAlmacen(rec,h,n);
 
 assert.ok(almacen.includes('340 cajas embaladas y listas físicamente'));
 assert.ok(almacen.includes('Cambio de promesa en revisión'));
-assert.ok(almacen.includes('Este pedido se preparó con el recorrido anterior'));
+assert.ok(almacen.includes('Este pedido conserva una preparación registrada con el procedimiento anterior'));
 assert.ok(almacen.includes('1. Picking') && almacen.includes('2. Packing'));
 assert.ok(!almacen.includes('data-rec="despachar"'));
 

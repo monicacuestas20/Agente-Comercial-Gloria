@@ -1,6 +1,6 @@
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
-import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal,panelVentanaCliente} from './recorrido-ui.js?v=wms4';
+import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal,panelVentanaCliente} from './recorrido-ui.js?v=wms5';
 const ESCENARIO=new URLSearchParams(location.search).get('escenario');
 const ES_CASO_PC4=ESCENARIO==='pc4'||ESCENARIO==='prueba';
 // El caso PC4 usa los mismos datos y fechas del caso PC3 (escenario del servidor) y le suma el pedido ya confirmado.
@@ -95,7 +95,7 @@ const MENSAJES_REC={
   wms_picking:r=>`Picking registrado: ${r.cajas} cajas recogidas. Falta confirmar packing.`,
   wms_packing:r=>`Packing registrado: ${r.cajas} cajas embaladas. Consulta si requiere autorización comercial antes del despacho.`,
   wms_borrador:r=>`Borrador de guía preparado en Almacén para ${r.cajas} cajas. Transporte debe planificar.`,
-  tms_planificar:r=>`Vehículo y ruta confirmados para el ${day(r.fecha)}. Almacén debe emitir la guía simulada.`,
+  tms_planificar:r=>`Vehículo y ruta confirmados para el ${day(r.fecha)}. Almacén puede emitir la guía de remisión.`,
   wms_emitir_guia:r=>`Guía ${r.numero} emitida por Almacén. Transporte ya puede registrar la salida.`,
   confirmar_ventana_recepcion:r=>r.ya_confirmada?'Este horario ya estaba confirmado.':`Horario de recepción confirmado para el ${day(r.fecha_entrega)}: ${r.ventana}.`,
   preparar:r=>r.completo?'Pedido preparado completo.':`Preparación registrada: faltan ${r.faltante_total} cajas.${r.solicitud?' El agente propuso una entrega parcial y la escaló a Jefatura Comercial.':''}`,
