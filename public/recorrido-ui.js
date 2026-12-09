@@ -409,7 +409,16 @@ export function trackerCliente(rec,h){
 // ---------- Vista del PERSONAL: seguimiento interno (indicadores, responsables y reglas) ----------
 export function vistaSeguimientoPersonal(rec,h,n){
   const c=rec.cliente;
+  const pendientes=(rec.ventanas_recepcion||[]).filter(v=>!v.ventana);
+  const solicitudes=(rec.solicitudes_horario||[]).filter(s=>pendientes.some(v=>v.fecha_entrega===s.fecha_entrega));
+  const avisoHorario=solicitudes.length?`<section class="card rc-bloque">
+    <h2>Solicitudes de horario desde Transporte</h2>
+    <div class="notice warn">Transporte necesita conocer cuándo puede recibir el cliente las entregas del ${solicitudes.map(s=>h.day(s.fecha_entrega)).join(' y ')}.</div>
+    ${h.button('Contactar al cliente por Atención Comercial','data-modo="cliente"','primary')}
+    <small class="rc-nota">La respuesta del cliente se registra por fecha y regresa automáticamente a Transporte.</small>
+  </section>`:'';
   return `${h.head('📋','Agente Comercial · seguimiento','Vista interna: estado del pedido, indicadores y reglas de control.')}
+  ${avisoHorario}
   <div class="card rc-strip"><span><b>Cliente:</b> ${h.esc(c?.razon_social||'—')}</span><span><b>Pedido:</b> ${rec.cifras.pedido} cajas · ${h.money(rec.pedido.total)}</span><span><b>Pago:</b> ${h.esc(rec.pedido.forma_pago)}</span><span><b>Estado:</b> ${h.badge(rec.pedido.estado.replaceAll('_',' '),'neutral')}</span><span>${h.button('Ver pedido','data-doc="pedido" data-id="'+h.esc(rec.pedido.id_pedido)+'"','outline')}</span></div>
   <div class="rc-grid2">${panelSeguimiento(rec,h)}
   <section class="card rc-bloque"><h2>Promesas de entrega</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Versión</th><th>Entregas prometidas</th><th>Estado</th></tr></thead><tbody>

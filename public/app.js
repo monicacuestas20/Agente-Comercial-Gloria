@@ -230,6 +230,7 @@ function sugerenciasDelMomento(q){
   if(espera==='ESPERAR_JEFATURA')return [['Estado de descuento','¿Ya respondió Jefatura?'],['Revisar cotización','¿Cómo va mi cotización?']];
   if(espera==='ACEPTAR_DIRECCION_NUEVA'||espera==='CONFIRMAR_DIRECCION')return [['Confirmar dirección','Sí'],['Cambiar dirección','Quiero cambiar la dirección']];
   if(espera==='ACEPTAR_ENTREGA')return [['Aceptar entregas','Acepto la entrega'],['Quiero otra fecha','Quiero cambiar la fecha'],['Todo junto','Prefiero todo junto']];
+  if(espera==='CONFIRMAR_HORARIO')return [['Recibo de 08:00 a 12:00','de 08:00 a 12:00'],['Recibo de 12:00 a 16:00','de 12:00 a 16:00']];
   if(espera==='ELEGIR_PAGO')return [['Pagar a crédito','Con mi crédito aprobado'],['Pago al contado','Pagar al contado'],['Anticipo 40 %','Quiero pagar con anticipo']];
   if(espera==='DESCUENTO_OPCIONAL'||espera==='PEDIR_DESCUENTO')return [['Sin descuento','Sin descuento'],['Solicitar 5 %','Quiero 5% de descuento'],['Solicitar 8 %','Quiero 8% de descuento']];
   if(espera==='CONFIRMAR_PEDIDO'&&mostrarResumenFinal(q))return [['Confirmar pedido','Sí'],['Cambiar algo','Quiero modificar mi cotización']];
@@ -274,12 +275,34 @@ function chatView(){
   const estado=ES_CASO_PC4&&pedidoActual()&&app.recorrido?trackerCliente(app.recorrido,hUI):'';
   return ES_CASO_PC4?`<div class="rc-cliente">${horarios}${base}${estado}</div>`:horarios+base;
 }
+// Coordinación comercial antes del pedido: el horario se guarda en la cotización aceptada.
+function panelHorarioCotizacion(q){
+  if(!q?.entrega_aceptada||q.estado==='CONFIRMADA'||!q.entregas?.length)return '';
+  const fechas=[...new Set(q.entregas.map(e=>e.fecha))].sort();
+  const selectFechas=fechas.map(fecha=>{
+    const tramos=q.entregas.filter(e=>e.fecha===fecha);
+    const horarios=[...new Set(tramos.map(e=>e.ventana_recepcion||null))];
+    const actual=horarios.length===1?horarios[0]:null;
+    return `<div class="rc-ventana-item"><strong>Entrega: ${day(fecha)}</strong>
+      ${actual?badge('Horario de recepción confirmado: '+actual,'success'):badge('Horario pendiente','warn')}
+      <div class="rc-ventana-acciones"><label class="field">Disponibilidad del cliente
+      <select data-horario-cotizado="${esc(fecha)}"><option value="">Selecciona un horario</option>
+      ${['08:00–12:00','12:00–16:00'].map(w=>`<option value="${w}" ${actual===w?'selected':''}>${w}</option>`).join('')}</select></label>
+      ${button(actual?'Actualizar horario':'Confirmar horario',`data-guardar-horario="${esc(fecha)}"`,'primary')}</div></div>`;
+  }).join('');
+  return `<section class="card rc-bloque rc-horarios-cliente">
+    <h2>🕘 ¿Cuándo puedes recibir tu pedido?</h2>
+    <p>Ya tenemos las fechas propuestas. Confirma un horario de recepción por cada fecha para coordinar la entrega con Almacén y Transporte.</p>
+    <div class="rc-ventanas-grid">${selectFechas}</div>
+    <small class="rc-nota">El horario es la disponibilidad en tu local; no representa la salida del camión.</small>
+  </section>`;
+}
 function chatBase(){
   const mensajes=app.mensajes.length?app.mensajes:welcome();
   const q=quote();
   const qactions=sugerenciasDelMomento(q);
   return `${head('🤖','Atención Comercial con IA','Conversa, cotiza, negocia y gestiona pedidos.')}
-  ${barCliente()}${ES_CASO_PC4?'':panelCasoPC3()}
+  ${barCliente()}${panelHorarioCotizacion(q)}${ES_CASO_PC4?'':panelCasoPC3()}
   <section class="card chat-card" aria-label="Conversación"><div class="chat-messages" id="chatHistory">${mensajes.map(m=>`<div class="chat-row ${m.rol==='cliente'?'client':'agente'}">${m.rol==='cliente'?'':'<div class="avatar">🤖</div>'}<div class="bubble">${esc(m.texto)}<div class="msg-meta">${m.fecha?new Date(m.fecha).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',timeZone:'America/Lima'}):''}</div></div></div>`).join('')}${ES_CASO_PC4&&app.recorrido?mensajeCambioEntrega(app.recorrido,hUI,nombresProducto(app.datos.productos)):''}</div></section>
   <div class="chat-actions">${qactions.map(([label,mensaje])=>`<button class="quick-btn" data-chat-suggest="${esc(mensaje)}">${esc(label)}</button>`).join('')}</div>
   <form id="chatForm" class="composer"><textarea id="chatMessage" placeholder="Escribe tu mensaje al Agente Comercial Gloria..." aria-label="Mensaje" rows="1" maxlength="1200" required></textarea><button title="Enviar" aria-label="Enviar mensaje" type="submit" ${app.busy?'disabled':''}>➤</button></form>
@@ -292,7 +315,12 @@ function summaryView(q){
   const credito=app.datos.cliente?.creditos?.find(x=>x.estado==='OFERTADO');
   const deliveries=q.entregas?.length?q.entregas.map(e=>`${(q.items||[]).find(i=>i.id_producto===e.id_producto)?.producto_nombre||q.producto_nombre}: ${e.cajas} cajas · ${day(e.fecha)}${e.origen==='PRODUCCION'?' (producción pendiente QM)':''}`).join(' / '):'Pendiente de acordar';
   const reservadas=q.estado==='CONFIRMADA'?(q.entregas||[]).filter(e=>e.origen==='STOCK').reduce((n,e)=>n+Number(e.cajas||0),0):0;
-  const pendientes=[];if(!q.direccion_confirmada)pendientes.push('confirmar dirección');if(q.forma_pago==='SIN_DEFINIR')pendientes.push('definir pago');if(!q.entrega_aceptada)pendientes.push('aceptar entregas');if(ap)pendientes.push('resolver descuento con Jefatura y cliente');
+  const fechasHorario=[...new Set((q.entregas||[]).map(e=>e.fecha))];
+  const faltaHorario=fechasHorario.some(fecha=>{
+    const v=[...new Set((q.entregas||[]).filter(e=>e.fecha===fecha).map(e=>e.ventana_recepcion||null))];
+    return v.length!==1||!['08:00–12:00','12:00–16:00'].includes(v[0]);
+  });
+  const pendientes=[];if(faltaHorario&&q.entregas?.length&&q.entrega_aceptada&&q.estado!=='CONFIRMADA')pendientes.push('confirmar horarios de recepción');if(!q.direccion_confirmada)pendientes.push('confirmar dirección');if(q.forma_pago==='SIN_DEFINIR')pendientes.push('definir pago');if(!q.entrega_aceptada)pendientes.push('aceptar entregas');if(ap)pendientes.push('resolver descuento con Jefatura y cliente');
   const listo=!pendientes.length&&q.estado!=='CONFIRMADA';
   return `<section class="card summary"><div class="summary-header"><h2>▤ Resumen final ${q.estado==='CONFIRMADA'?'del pedido':'de la cotización'} · V${q.version}</h2>${badge(q.estado==='CONFIRMADA'?'CONFIRMADA':pendientes.length?'EN NEGOCIACIÓN':'LISTA PARA CONFIRMAR',q.estado==='CONFIRMADA'||!pendientes.length?'success':'warn')}</div>
   <div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Cajas</th><th>Unidades</th><th>Precio/caja sin IGV</th><th>Importe con descuento, sin IGV</th></tr></thead><tbody>${(q.items||[]).map(x=>`<tr><td>${esc(x.producto_nombre)}</td><td>${x.cantidad}</td><td>${x.unidades_caja?Number(x.cantidad)*Number(x.unidades_caja):'—'}</td><td>${money(x.precio_unitario)}</td><td>${money(x.subtotal)}</td></tr>`).join('')}</tbody></table></div>
@@ -396,6 +424,12 @@ document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el
   if(el.dataset.imprimir!==undefined)return window.print();
   if(el.dataset.toggleAgentes!==undefined)return $('#subAgentes')?.classList.toggle('abierto');
   if(el.dataset.iniciarPc4!==undefined)return run(iniciarCasoPC4);
+  if(el.dataset.guardarHorario!==undefined)return run(async()=>{
+    const q=quote();if(!q)return toast('Prepara una cotización primero.',true);
+    const fecha=el.dataset.guardarHorario,ventana=$('[data-horario-cotizado="'+fecha+'"]')?.value;
+    if(!ventana)return toast('Selecciona un horario de recepción.',true);
+    await action('confirmar_horario_entrega',{id_cotizacion:q.id_cotizacion,fecha_entrega:fecha,ventana});
+  });
   if(el.dataset.rec!==undefined)return run(async()=>{await accionRecorrido(el);if(app.view==='jefatura')await cargarStaff('jefatura');});
   if(el.dataset.top!==undefined)return elegirVista(el.dataset.top);
   if(el.dataset.view!==undefined)return elegirVista(el.dataset.view);
