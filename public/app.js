@@ -1,14 +1,15 @@
+import {destinoReloj,referenciaDemo} from './demo-controles.js?v=1';
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {agenteFinanzasCobranza,jefaturaFinanzasCierre,gastoMantenimiento,accionFin} from './fin-ui.js?v=1';
-import {SECCIONES_PROVEEDOR,vistaProveedor,ordenesDelArea,recepcionCompras,agenteFinanzasCompras,jefaturaFinanzasCompras,documentoFacturaProveedor,accionCxp} from './cxp-ui.js?v=1';
-import {vistaTransporteEF} from './transporte-ui.js?v=ef18';
+import {SECCIONES_PROVEEDOR,vistaProveedor,ordenesDelArea,recepcionCompras,agenteFinanzasCompras,jefaturaFinanzasCompras,documentoFacturaProveedor,accionCxp} from './cxp-ui.js?v=2';
+import {vistaTransporteEF} from './transporte-ui.js?v=ef23';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
-import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef19';
+import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef23';
 import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS} from './almacen-ui.js?v=ef22';
-import {produccionCalidad} from './recorrido-ui.js?v=ef19';
+import {produccionCalidad} from './recorrido-ui.js?v=ef23';
 const chatsAlmacen=new Map();
 import {vistaOrquestador,panelCEO} from './orquestador-ui.js?v=ef18';
 import {responderCEO,areaCEO} from './ceo-consultas.js?v=4';
@@ -401,7 +402,7 @@ function stockView(){const l=app.datos.lotes||[];return `${head('◫','Stock y l
   <div class="table-wrap"><table class="data-table"><thead><tr><th>Lote</th><th>Producto</th><th>Almacén</th><th>Cajas físicas</th><th>Calidad</th><th>Vencimiento</th></tr></thead><tbody>${l.map(x=>`<tr><td>${esc(x.id_lote)}</td><td>${esc(x.producto)}</td><td>${esc(x.almacen)}</td><td>${x.cajas}</td><td>${badge(x.calidad,x.calidad==='LIBERADO'?'success':'warn')}</td><td>${day(x.fecha_vencimiento)}</td></tr>`).join('')}</tbody></table></div><div class="notice" style="margin-top:14px">Ejemplo central: UHT tiene 250 cajas liberadas y otras 40 en inspección que <strong>NO</strong> se cuentan en la disponibilidad comercial. Las reservas de pedidos confirmados también descuentan stock.</div>`;}
 function produccionView(){const l=app.datos.planes||[];return `${head('▥','Plan de producción (PP-PI)','El agente consulta esta tabla al detectar un faltante de stock.')}
   <div class="table-wrap"><table class="data-table"><thead><tr><th>Referencia PP-PI</th><th>Producto</th><th>Cajas</th><th>Producción</th><th>Disponible estimado</th><th>Estado</th></tr></thead><tbody>${l.map(x=>`<tr><td>${esc(x.referencia_pp_pi)}</td><td>${esc(x.producto)}</td><td>${x.cajas}</td><td>${day(x.fecha_produccion)}</td><td>${day(x.fecha_disponibilidad)}</td><td>${badge(x.estado,'warn')}</td></tr>`).join('')}</tbody></table></div><div class="notice warn" style="margin-top:14px">Una fecha de producción NO significa que el producto ya está liberado ni que se puede prometer una entrega. El agente ofrece alternativas tentativas y revalida al confirmar.</div>`;}
-function staffView(rol){const fin=rol==='finanzas',arr=app.staff[rol];return `${head(fin?'▤':'♙',fin?'Área de Finanzas':'Jefatura Comercial',fin?'Evaluación humana de líneas de crédito.':'Descuentos especiales mayores al 5 % y hasta 12 %, sujetos a margen mínimo.')}
+function staffView(rol){const fin=rol==='finanzas',arr=app.staff[rol];return `${head(fin?'▤':'♙',fin?'Jefatura de Finanzas':'Jefatura Comercial',fin?'Aprobaciones humanas de crédito, excepciones financieras y cierre.':'Descuentos especiales mayores al 5 % y hasta 12 %, sujetos a margen mínimo.')}
   <div class="notice">${fin?'Finanzas puede aprobar una línea, ofrecer un monto menor o rechazarla. El cliente debe aceptar antes de que se active el crédito.':'Jefatura puede aprobar el porcentaje, ofrecer uno menor o rechazarlo; el descuento nunca se aplica sin aceptación del cliente.'}</div>
   <div class="toolbar" style="margin-top:13px">${button('Actualizar solicitudes',`data-actualizar-staff="${rol}"`,'secondary')}</div>
   <h2 class="section-title">Solicitudes recibidas</h2>
@@ -473,9 +474,9 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wms-ubicacion]');if(!el||el.disabled)return;
   if(el.dataset.wmsUbicacion!==undefined){seleccionarUbicacionWMS(el.dataset.wmsUbicacion);render();return;}
-  if(el.dataset.avanzarFecha!==undefined)return run(async()=>{
-    const nueva=$('#demoDate')?.value,min=fechaDemo||app.datos?.fecha_servidor||fechaReal();
-    if(!nueva||nueva<min)throw Error('Selecciona una fecha igual o posterior a la fecha simulada.');
+  if(el.dataset.avanzarFecha!==undefined||el.dataset.irFecha!==undefined)return run(async()=>{
+    if(app.rol!=='personal')throw Error('El reloj lo controla el personal.');
+    const min=fechaDemo||app.datos?.fecha_servidor||fechaReal(),nueva=destinoReloj(min,el.dataset.irFecha||$('#demoDate')?.value);
     if(nueva===fechaDemo)return;
     const anterior=fechaDemo;fechaDemo=nueva;
     try{const d=await api('/api/bootstrap?'+new URLSearchParams({cliente_id:app.clienteId}));if(d.fecha_servidor!==nueva)throw Error('El servidor no confirmó la fecha simulada.');}
@@ -483,6 +484,13 @@ document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wm
     sessionStorage.setItem(fechaKey(app.sesionId),nueva);
     await cargar({silencioso:true});toast('Fecha de simulación: '+day(nueva)+'. Se conservan los pedidos y las promesas.');
   });
+  if(el.dataset.refDemo!==undefined){
+    const tipo=el.dataset.refDemo,id=el.dataset.cxc||app.recorrido?.pedido?.id_pedido;
+    const campo=tipo==='factura'?el.closest('form')?.elements.numero:tipo==='anticipo'?$('#anticipoReferencia'):$("[data-cobro-ref='"+CSS.escape(el.dataset.cxc||'')+"']");
+    const origen=tipo==='factura'?el.closest('form')?.elements.id_oc?.value:id;
+    if(campo&&origen&&!campo.value.trim()){campo.value=referenciaDemo(tipo,origen,crypto.randomUUID());campo.focus();}
+    return;
+  }
   if(el.dataset.docprov!==undefined){const d=documentoFacturaProveedor(el.dataset.docprov,app.panelCxp,hUI);if(!d)return toast('No se encontró el documento.',true);return modal(d.titulo,d.html,button('Imprimir / guardar PDF','data-imprimir','primary'));}
   {const a=accionFin(el);if(a)return run(async()=>{const r=await api('/api/finanzas',{method:'POST',body:a.body});app.panelFin=r.panel;app.finUltimo={tipo:a.tipo,r:r.resultado};await cargarPanelCxp();toast('Registrado en la bitácora.');});}
   {const a=accionCxp(el);if(a)return run(async()=>{const r=await api('/api/compras',{method:'POST',body:a.body});app.panelCxp=r.panel;app.cxpUltimo={tipo:a.tipo,r:r.resultado};toast('Registrado en la bitácora.');render();});}

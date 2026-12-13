@@ -83,6 +83,7 @@ function propuesta(q,estado){
   }
   if(s.faltante>0){
     estado.esperando='ELEGIR_ENTREGA';
+    if(!esEscenarioPC3())return `Anoté ${q.cantidad} cajas de ${q.producto_nombre}. Tenemos ${s.inmediato} cajas disponibles y esperamos contar con las otras ${s.futuro} desde el ${fecha(s.fecha2)}. ¿Para qué fecha necesitas tu pedido? ¿Prefieres recibirlo completo o por partes?`;
     return `Anoté ${q.cantidad} cajas de ${q.producto_nombre}. Tenemos ${s.inmediato} cajas listas y otras ${s.futuro} que estarán disponibles desde el ${fecha(s.fecha2)}, tras la revisión de Calidad. Te propongo ${s.inmediato} cajas desde el ${fecha(s.fecha1)} y las otras ${s.futuro} desde el ${fecha(s.fecha2)}; o las ${q.cantidad} juntas desde el ${fecha(s.fecha2)}. ¿Prefieres recibirlas por partes o todas juntas?`;
   }
   estado.esperando='ELEGIR_FECHA';
@@ -446,6 +447,7 @@ async function atender(req,res){
    } else if(q && d.accion==='ENTREGA' && q.items?.length>1 || q && (d.accion==='FECHA'||d.accion==='FECHA_RELATIVA') && q.items?.length>1){
      const faltan=q.items.filter(x=>x.cantidad>x.disponibilidad.disponibles+x.disponibilidad.planificadas);
      if(faltan.length)mensaje=`Antes de coordinar, falta cobertura de ${faltan.map(x=>x.producto_nombre).join(' y ')}. Puedo ayudarte a ajustar las cajas.`;
+     else if(!esEscenarioPC3()&&!d.fecha&&d.modo){estado.esperando='ELEGIR_FECHA';mensaje=d.modo==='DOS_PARTES'?'Indícame las cantidades y fechas de entrega de cada producto.':'De acuerdo, todo junto. ¿Para qué fecha necesitas el pedido?';}
      else if(d.fecha||d.modo){
        const casoOficial=esEscenarioPC3() && q.items?.length===3 && q.items.some(x=>x.id_producto==='PRD-002'&&Number(x.cantidad)===60);
        const pide16=casoOficial && d.fecha===primeraEntregaPC3();
@@ -492,9 +494,10 @@ async function atender(req,res){
      const r=await proponerEntrega(q.id_cotizacion,{modo:'TODO_DESPUES',fecha:estado.fecha_referencia.fecha});
      q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';delete estado.fecha_referencia;mensaje=r.mensaje;
    } else if(estado.esperando==='ELEGIR_ENTREGA' && q && d.accion==='SI'){
-     const s=cobertura(q);mensaje=`Para registrar una propuesta, ¿prefieres ${s.inmediato} cajas primero y ${s.futuro} después de producción, o todas las ${q.cantidad} juntas desde el ${s.fecha2}?`;
+     const s=cobertura(q);mensaje=!esEscenarioPC3()?'¿Para qué fecha necesitas el pedido? Si lo quieres por partes, indícame cuántas cajas y qué fecha prefieres para cada entrega.':`Para registrar una propuesta, ¿prefieres ${s.inmediato} cajas primero y ${s.futuro} después de producción, o todas las ${q.cantidad} juntas desde el ${s.fecha2}?`;
    } else if(estado.esperando==='ELEGIR_FECHA' && q && d.accion==='SI' && esConfirmacionCorta(texto) && cobertura(q).faltante===0){
-     const r=await proponerEntrega(q.id_cotizacion,{modo:'TODO_DESPUES',fecha:sumarDias(estado.hoy,1)});q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';mensaje=r.mensaje;
+     if(!esEscenarioPC3())mensaje='¿Para qué fecha necesitas las cajas?';
+     else {const r=await proponerEntrega(q.id_cotizacion,{modo:'TODO_DESPUES',fecha:sumarDias(estado.hoy,1)});q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';mensaje=r.mensaje;}
    } else if(estado.esperando==='ACEPTAR_ENTREGA' && q?.entregas?.length && !q.entrega_aceptada && (esConfirmacionCorta(texto)||esAceptacionEntrega(texto)||esAceptacionEntregaIA(texto,interpretacion))){
      const r=await aceptarEntrega(q.id_cotizacion,true);q=r.cotizacion;
      const descuento=Number(q.descuento_pct)>0||pendientesDescuento(q)?null:estado.descuento_por_renovar;
@@ -584,12 +587,16 @@ async function atender(req,res){
          const [primera,segunda]=d.partes;
          if(primera+segunda!==q.cantidad){mensaje=`Tu cotización es por ${q.cantidad} cajas, pero has distribuido ${primera+segunda}. ¿Quieres modificar la cantidad total o indicar cómo entregaremos las ${q.cantidad} cajas?`;}
          else{
-           const fecha1=d.fecha1||s.fecha1,fecha2=d.fecha2||(s.faltante?s.fecha2:sumarDias(s.fecha1,3));
+           if(!esEscenarioPC3()&&(!d.fecha1||!d.fecha2)){estado.esperando='ELEGIR_FECHA';mensaje='Indícame una fecha exacta para cada entrega: '+primera+' cajas y '+segunda+' cajas.';}
+           else {const fecha1=d.fecha1||s.fecha1,fecha2=d.fecha2||(s.faltante?s.fecha2:sumarDias(s.fecha1,3));
            const r=await proponerEntrega(q.id_cotizacion,{modo:'PERSONALIZADA',partes:[{cajas:primera,fecha:fecha1},{cajas:segunda,fecha:fecha2}]});
-           q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';mensaje=r.mensaje;
+           q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';mensaje=r.mensaje;}
          }
        }else if(d.modo==='DOS_PARTES'||/\bparcial\b/.test(d.textoNormalizado)){
-         const r=await proponerEntrega(q.id_cotizacion,{modo:'DOS_PARTES'});q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';mensaje=r.mensaje;
+         if(!esEscenarioPC3()&&!estado.fecha_deseada){estado.esperando='ELEGIR_FECHA';mensaje='De acuerdo, por partes. Indícame las cantidades y fechas de cada entrega, por ejemplo: 150 cajas el 22/12 y 150 cajas el 28/12.';}
+         else {const r=await proponerEntrega(q.id_cotizacion,{modo:'DOS_PARTES'});q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';mensaje=r.mensaje;}
+       }else if(d.modo==='TODO_DESPUES'&&!esEscenarioPC3()&&!d.fecha&&!estado.fecha_deseada){
+         estado.esperando='ELEGIR_FECHA';mensaje='De acuerdo, recibirás el pedido en una sola entrega. ¿Qué fecha prefieres?';
        }else if(d.modo==='TODO_DESPUES'){
          const target=d.fecha||estado.fecha_deseada||(s.faltante?s.fecha2:s.fecha1);
          if(s.faltante&&target<s.fecha2){mensaje=`Para el ${fecha(target)} aún no tendremos todas las cajas. Prevemos disponer de las ${s.futuro} restantes desde el ${fecha(s.fecha2)}. ¿Prefieres recibir todo desde esa fecha o en dos entregas?`;estado.esperando='ELEGIR_ENTREGA';}
