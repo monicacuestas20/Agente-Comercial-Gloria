@@ -1,5 +1,6 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
+import {agenteFinanzasCobranza,jefaturaFinanzasCierre,gastoMantenimiento,accionFin} from './fin-ui.js?v=1';
 import {SECCIONES_PROVEEDOR,vistaProveedor,ordenesDelArea,recepcionCompras,agenteFinanzasCompras,jefaturaFinanzasCompras,documentoFacturaProveedor,accionCxp} from './cxp-ui.js?v=1';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef18';
 const chatsTransporte=new Map();
@@ -41,7 +42,12 @@ const app={sesionId:sesionActual,view:rolInicial==='personal'?'ag_orquestador':r
 // Cuentas por pagar y proveedores (api/compras): un solo panel alimenta el portal del proveedor, el Agente de Finanzas, Almacén, Planeamiento y Mantenimiento.
 const VISTAS_CXP=['ag_finanzas','ag_almacen','ag_mantenimiento','produccion','finanzas'];
 const conPanelCxp=v=>String(v).startsWith('prov_')||VISTAS_CXP.includes(v);
-async function cargarPanelCxp(){try{const d=await api('/api/compras');app.panelCxp=d.panel;app.errorCxp=null;}catch(e){app.panelCxp=null;app.errorCxp=e.message;}render();}
+async function cargarPanelCxp(){
+  try{const d=await api('/api/compras');app.panelCxp=d.panel;app.errorCxp=null;}catch(e){app.panelCxp=null;app.errorCxp=e.message;}
+  // Finanzas ampliada (sql/12) es opcional: si aún no está instalada, las cuentas por pagar siguen funcionando.
+  try{const d=await api('/api/finanzas');app.panelFin=d.panel;app.errorFin=null;}catch(e){app.panelFin=null;app.errorFin=e.message;}
+  render();
+}
 const ceo={pedidos:[],seleccion:'',mensajes:[],cargando:false,error:null};
 const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=x=>new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(Number(x||0));
@@ -127,7 +133,7 @@ function vistaCxpProveedor(v){
   const sel=app.proveedorId||app.panelCxp?.proveedores?.[0]?.id;
   return vistaProveedor(app.panelCxp,sel,v,hUI)+avisoCxp();
 }
-const extraCxp={ag_finanzas:()=>agenteFinanzasCompras(app.panelCxp,app.cxpUltimo,hUI)+avisoCxp(),ag_almacen:()=>recepcionCompras(app.panelCxp,hUI)+avisoCxp(),ag_mantenimiento:()=>ordenesCxp('MANTENIMIENTO')};
+const extraCxp={ag_finanzas:()=>agenteFinanzasCompras(app.panelCxp,app.cxpUltimo,hUI)+avisoCxp()+agenteFinanzasCobranza(app.panelFin,app.finUltimo,hUI,app.errorFin),ag_almacen:()=>recepcionCompras(app.panelCxp,hUI)+avisoCxp(),ag_mantenimiento:()=>ordenesCxp('MANTENIMIENTO')+gastoMantenimiento(app.panelCxp,app.panelFin,app.finUltimo,hUI)};
 function recorridoView(v){return recorridoBase(v)+(extraCxp[v]?.()||'');}
 function recorridoBase(v){
   const n=nombresProducto(app.datos.productos),t=TITULOS_REC[v];
@@ -266,7 +272,7 @@ async function enviarAlmacen(mensaje){
 }
 function render(){menu();if(!app.datos)return;
   const v=app.view;
-  $('#workspace').innerHTML=selectorEscenario()+(v.startsWith('prov_')?vistaCxpProveedor(v):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView()+ordenesCxp('PLANEAMIENTO'):v==='finanzas'?staffView(v)+jefaturaFinanzasCompras(app.panelCxp,hUI)+avisoCxp():v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
+  $('#workspace').innerHTML=selectorEscenario()+(v.startsWith('prov_')?vistaCxpProveedor(v):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView()+ordenesCxp('PLANEAMIENTO'):v==='finanzas'?staffView(v)+jefaturaFinanzasCompras(app.panelCxp,hUI)+jefaturaFinanzasCierre(app.panelFin,hUI)+avisoCxp():v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
   if(v==='chat'||v==='ag_almacen'||v==='ag_transporte'){const box=$('.chat-messages');if(box)box.scrollTop=box.scrollHeight;}
 }
 function barCliente(){const c=app.datos.cliente?.cliente;return `<div class="client-bar card"><strong>Cliente:</strong><select id="selectCliente" aria-label="Seleccionar cliente">${app.datos.clientes.map(x=>`<option value="${esc(x.id_cliente)}" ${x.id_cliente===app.clienteId?'selected':''}>${esc(x.razon_social)}</option>`).join('')}</select>${c?`<div class="credit">${Number(c.linea_credito)>0?badge('✓ Crédito aprobado','success'):badge('Sin crédito aprobado','warn')}<small>Línea: ${money(c.linea_credito)} &nbsp; | &nbsp; Plazo: ${c.plazo_credito_dias||0} días</small></div>`:''}</div>`;}
@@ -427,7 +433,8 @@ async function sendChat(){const textarea=$('#chatMessage');const msg=textarea?.v
 }
 async function run(fn){if(app.busy)return;app.busy=true;try{await fn();}catch(err){toast(err.message,true);}finally{app.busy=false;$('#chatForm button[type="submit"]')?.removeAttribute('disabled');}}
 function enviarDatos(form){return Object.fromEntries(new FormData(form).entries());}
-document.addEventListener('submit',e=>{const f=e.target.closest('[data-cxp]');if(!f)return;e.preventDefault();run(async()=>{const r=await api('/api/compras',{method:'POST',body:{accion:f.dataset.cxp,...Object.fromEntries(new FormData(f))}});app.panelCxp=r.panel;toast('Registrado en la bitácora.');render();});});
+document.addEventListener('submit',e=>{const g=e.target.closest('[data-fin]');if(g){e.preventDefault();const tipo={nota_credito:'nc',conciliar_extracto:'extracto',solicitar_gasto:'gasto'}[g.dataset.fin]||g.dataset.fin;run(async()=>{const r=await api('/api/finanzas',{method:'POST',body:{accion:g.dataset.fin,...Object.fromEntries(new FormData(g))}});app.panelFin=r.panel;app.finUltimo={tipo,r:r.resultado};await cargarPanelCxp();toast('Registrado en la bitácora.');});return;}
+  const f=e.target.closest('[data-cxp]');if(!f)return;e.preventDefault();run(async()=>{const r=await api('/api/compras',{method:'POST',body:{accion:f.dataset.cxp,...Object.fromEntries(new FormData(f))}});app.panelCxp=r.panel;toast('Registrado en la bitácora.');render();});});
 document.addEventListener('change',ev=>{
  if(ev.target.id==='selectProveedor'){app.proveedorId=ev.target.value;render();}
  if(ev.target.id==='selectCliente')cambiarCliente(ev.target.value);
@@ -477,12 +484,13 @@ document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wm
     await cargar({silencioso:true});toast('Fecha de simulación: '+day(nueva)+'. Se conservan los pedidos y las promesas.');
   });
   if(el.dataset.docprov!==undefined){const d=documentoFacturaProveedor(el.dataset.docprov,app.panelCxp,hUI);if(!d)return toast('No se encontró el documento.',true);return modal(d.titulo,d.html,button('Imprimir / guardar PDF','data-imprimir','primary'));}
+  {const a=accionFin(el);if(a)return run(async()=>{const r=await api('/api/finanzas',{method:'POST',body:a.body});app.panelFin=r.panel;app.finUltimo={tipo:a.tipo,r:r.resultado};await cargarPanelCxp();toast('Registrado en la bitácora.');});}
   {const a=accionCxp(el);if(a)return run(async()=>{const r=await api('/api/compras',{method:'POST',body:a.body});app.panelCxp=r.panel;app.cxpUltimo={tipo:a.tipo,r:r.resultado};toast('Registrado en la bitácora.');render();});}
   if(el.dataset.ceoAbrir&&app.rol==='personal')return run(async()=>{app.pedidoOperativo=el.dataset.pedido;await elegirVista(el.dataset.ceoAbrir);});
   if(el.dataset.ceoActualizar!==undefined)return run(async()=>{await cargarPedidosCEO();render();});
   if(el.dataset.nuevaSimulacion!==undefined){
     if(!confirm('¿Iniciar otra simulación limpia? Se conservarán los datos originales de Gloria.'))return;
-    app.sesionId=nuevaSesionId();app.pedidoOperativo=null;reiniciarInventarioWMS();app.panelCxp=null;app.cxpUltimo=null;app.proveedorId=null;fechaDemo=null;chatsAlmacen.clear();chatsTransporte.clear();ceo.pedidos=[];ceo.seleccion='';ceo.mensajes=[];ceo.error=null;
+    app.sesionId=nuevaSesionId();app.pedidoOperativo=null;reiniciarInventarioWMS();app.panelCxp=null;app.panelFin=null;app.cxpUltimo=null;app.finUltimo=null;app.proveedorId=null;fechaDemo=null;chatsAlmacen.clear();chatsTransporte.clear();ceo.pedidos=[];ceo.seleccion='';ceo.mensajes=[];ceo.error=null;
     app.view=vistaInicial();app.clienteId='CLI-LA-001';app.cotizacionId=null;app.conversacionId=null;
     app.mensajes=[];app.datos=null;app.staff={finanzas:[],jefatura:[]};app.ultimoMotor=null;app.ultimoProveedor=null;app.diagnosticoGroq=null;
     return cargar();

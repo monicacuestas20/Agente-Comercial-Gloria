@@ -121,11 +121,12 @@ export function jefaturaFinanzasCompras(p,h){
     ${c.estado!=='RESUELTA'?`<div class="staff-actions" data-cxp-caso="${e(c.id)}"><label class="field comment">Motivo de la decisión<input data-cxp-comentario maxlength="500" placeholder="Obligatorio"/></label>
       ${h.button('Aprobar',`data-cxp-decidir="APROBAR" data-id="${e(c.id)}"`,'primary')}${h.button('Rechazar',`data-cxp-decidir="RECHAZAR" data-id="${e(c.id)}"`,'danger')}</div>`
       :`<p><strong>Decisión:</strong> ${e(c.decision?.resolucion||'')} · ${e(c.decidido_por||'')}</p>`}</article>`;
-  const par=x=>`<tr><td><strong>${e(x.clave)}</strong><br><span class="footnote">${e(x.descripcion)}</span></td><td><input data-cxp-param="${e(x.clave)}" type="number" min="0" step="any" value="${e(x.valor)}" style="width:110px"/>${x.ajustado?` <span class="footnote">(defecto ${e(x.defecto)})</span>`:''}</td><td>${h.button('Guardar',`data-cxp-guardar="${e(x.clave)}"`,'secondary')}</td></tr>`;
+  const entrada=x=>x.tipo==='booleano'?`<select data-cxp-param="${e(x.clave)}"><option value="true"${x.valor===true?' selected':''}>Sí</option><option value="false"${x.valor===false?' selected':''}>No</option></select>`:`<input data-cxp-param="${e(x.clave)}" type="number" min="0" step="any" value="${e(x.valor)}" style="width:110px"/>`;
+  const par=x=>`<tr><td><span class="badge">${e(x.flujo||'')}</span> <strong>${e(x.clave)}</strong><br><span class="footnote">${e(x.descripcion)}</span></td><td>${entrada(x)}${x.ajustado?` <span class="footnote">(defecto ${e(String(x.defecto))})</span>`:''}</td><td>${h.button('Guardar',`data-cxp-guardar="${e(x.clave)}"`,'secondary')}</td></tr>`;
   return `<h2 class="section-title">Jefatura de Finanzas · compras y pagos (${abiertos.length} por decidir)</h2>
     <p class="footnote">Aquí solo decide la persona: el agente arma el caso y la Jefatura aprueba o rechaza con un motivo. No ejecuta las operaciones del agente.</p>
     ${abiertos.length?abiertos.map(caso).join(''):'<div class="card empty">No hay casos de compras o pagos fuera de la facultad del agente.</div>'}
-    <h2 class="section-title">Topes de facultad del agente en compras y pagos</h2>
+    <h2 class="section-title">Topes de facultad del Agente de Finanzas (FIN)</h2>
     <div class="card"><table class="data-table"><thead><tr><th>Parámetro</th><th>Valor</th><th></th></tr></thead><tbody>${p.parametros.map(par).join('')}</tbody></table></div>
     ${cerrados.length?`<h2 class="section-title">Casos resueltos</h2>${cerrados.slice(0,20).map(caso).join('')}`:''}`;
 }

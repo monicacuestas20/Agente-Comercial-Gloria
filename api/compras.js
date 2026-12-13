@@ -1,7 +1,8 @@
 // Cuentas por pagar y proveedores. GET: panel completo. POST: una acción con su actor fijado por el servidor.
-import {enSimulacion,consulta} from '../lib/db.js';
+import {enSimulacion} from '../lib/db.js';
 import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
-import {conRepoCxp} from '../lib/cxp-db.js';
+import {conRepoCxp,configurarFinanzas} from '../lib/cxp-db.js';
+import '../lib/fin.js'; // registra cómo se ejecutan las decisiones de la Jefatura sobre prórrogas, notas de crédito y gastos
 import {registrarProveedor,cambiarCuentaProveedor,emitirOrdenCompra,registrarRecepcionCompra,registrarFacturaProveedor,solicitarAprobacionDiferencia,proponerLotePago,aplicarPagoLote,
   decidirCaso,fijarParametro,registrarProductoProveedor,ordenDesdeCatalogo,facturaDesdeOrden,cargarProveedoresDemo,casoDemoEgresos,panelCompras} from '../lib/cxp.js';
 
@@ -39,15 +40,10 @@ const actorDe=(accion,body)=>JEFATURA_DECIDE.has(accion)?JEFA
   :accion==='orden_compra'?(body.origen==='MANTENIMIENTO'?'Agente de Mantenimiento':'Agente de Planeamiento')
   :ACTOR[accion]||'Agente de Finanzas';
 
-// Instala (si hace falta) las tablas de la simulación. Si sql/11 aún no se ejecutó, responde un aviso claro en vez de fallar.
-async function configurar(sesion){
-  try{await consulta('SELECT public.demo_cxp_configurar($1::uuid)',[sesion]);}
-  catch(e){if(e.code==='42883')falla('Instala sql/11_cuentas_por_pagar.sql en la base de prueba.',503);throw e;}
-}
 async function atender(req,res){
   try{
     metodo(req,['GET','POST']);
-    await configurar(req.headers['x-demo-session']);
+    await configurarFinanzas(req.headers['x-demo-session']);
     if(req.method==='GET')return respuesta(res,200,{ok:true,panel:await conRepoCxp(panelCompras)});
     const accion=req.body?.accion;
     if(!Object.hasOwn(acciones,accion))falla('Acción no reconocida.');
