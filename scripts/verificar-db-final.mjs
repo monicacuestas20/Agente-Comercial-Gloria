@@ -7,7 +7,8 @@ import {enSimulacion,consulta} from '../lib/db.js';
 import {crearCotizacion,proponerEntrega,aceptarEntrega,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido} from '../lib/service.js';
 import {conRepo} from '../lib/recorrido-db.js';
 import {seguimiento,chatAlmacen,liberarProduccion,finalizarAlmacen,salirConGuia,recibirYFacturar,intentarFacturar,proyectarCobro} from '../lib/recorrido.js';
-import {prepararCompras,listarCompras,operarCompra} from '../lib/compras.js';
+import {conRepoCxp,configurarFinanzas} from '../lib/cxp-db.js';
+import {cargarProveedoresDemo,panelCompras,ordenDesdeCatalogo,registrarRecepcionCompra,facturaDesdeOrden,proponerLotePago,decidirCaso,aplicarPagoLote} from '../lib/cxp.js';
 import {siguienteLaborable,sumarDias} from '../lib/rules.js';
 import {capacidadPicking} from '../lib/almacen-chat.js';
 const url=new URL(process.env.DATABASE_URL||'postgres://invalid');
@@ -16,7 +17,7 @@ const db=new pg.Client({connectionString:process.env.DATABASE_URL});
 await db.connect();
 try{
  await db.query('CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;');
- for(const name of ['01_esquema','02_datos_demo','03_simulaciones_aisladas','04_cotizaciones_multiproducto','05_escenario_pc3_360','06_recorrido_postpedido','08_ventana_recepcion','09_calendario_operativo','10_compras_insumos']){
+ for(const name of ['01_esquema','02_datos_demo','03_simulaciones_aisladas','04_cotizaciones_multiproducto','05_escenario_pc3_360','06_recorrido_postpedido','08_ventana_recepcion','09_calendario_operativo','10_compras_insumos','11_cuentas_por_pagar','12_finanzas_ampliada']){
    await db.query(await readFile(new URL('../sql/'+name+'.sql',import.meta.url),'utf8'));
  }
 }finally{await db.end();}
@@ -64,14 +65,26 @@ try{
   s=await leer();assert.equal(s.cobros.length,0);assert.equal(s.cifras.saldo_por_cobrar,21240);
   assert.equal((await op(intentarFacturar,{requiere_autorizacion:true,autoriza:true})).bloqueado,true);
   console.log('OK: despacho 300, POD, autorización humana, factura S/ 21,240, proyección sin cobro.');
-  await prepararCompras(session);let compras=await listarCompras();assert.equal(compras.length,3);
-  const oc=compras[0];await operarCompra({accion:'recibir',id_oc:oc.id_oc,cantidad:10000,conforme:true});
-  await assert.rejects(()=>operarCompra({accion:'facturar',id_oc:oc.id_oc,cantidad:10000,monto:4000,referencia:'F-001'}));
-  compras=await operarCompra({accion:'facturar',id_oc:oc.id_oc,cantidad:10000,monto:4720,referencia:'F-001'});
-  assert.equal(compras[0].estado,'PENDIENTE_PAGO');assert.equal(compras[0].total_cent,472000);
-  compras=await operarCompra({accion:'pagar',id_oc:oc.id_oc,conforme:true,referencia:'OP-001'});assert.equal(compras[0].estado,'PAGADA');
-  await assert.rejects(()=>operarCompra({accion:'pagar',id_oc:oc.id_oc,conforme:true,referencia:'OP-001'}));
-  console.log('OK: compra, recepción, rechazo de factura discrepante, CxP y pago único.');
+  await configurarFinanzas(session);
+  const cx=f=>conRepoCxp(f);
+  await cx(r=>cargarProveedoresDemo(r));
+  let panel=await cx(panelCompras);assert.equal(panel.proveedores.length,3);
+  const item=panel.catalogo.find(x=>x.producto==='Latas para leche evaporada');
+  assert.ok(item);
+  const oc=await cx(r=>ordenDesdeCatalogo(r,{id_item:item.id,origen:'PLANEAMIENTO',cantidad:10000}));
+  await cx(r=>registrarRecepcionCompra(r,{id_oc:oc.id,cantidad:10000,fecha:entrega,recibido_por:'Almacén'}));
+  const f0={id_oc:oc.id,id_proveedor:item.id_proveedor,cantidad:10000,fecha:entrega,vencimiento:entrega};
+  const mala=await cx(r=>facturaDesdeOrden(r,{...f0,numero:'SIM-FAC-TEST-01',cantidad:10001}));
+  assert.equal(mala.factura.estado,'INCIDENCIA');assert.equal(mala.cxp,null);
+  const buena=await cx(r=>facturaDesdeOrden(r,{...f0,numero:'SIM-FAC-TEST-02',reemplaza:mala.factura.id}));
+  assert.equal(buena.factura.estado,'APROBADA');assert.equal(buena.cxp.monto,4720);
+  const p=await cx(r=>proponerLotePago(r,{caja_disponible:50000}));assert.ok(p.caso);
+  const d=await cx(r=>decidirCaso(r,{id_caso:p.caso.id,decision:'APROBAR',comentario:'Cuenta verificada en demo',actor:'Jefatura de Finanzas (demo)'}));
+  const lote=d.resultado.lote;
+  await cx(r=>aplicarPagoLote(r,{id_lote:lote.id,referencia_banco:'SIM-PAG-TEST-01'}));
+  panel=await cx(panelCompras);assert.equal(panel.cxp.find(x=>x.id===buena.cxp.id).saldo,0);
+  await assert.rejects(()=>cx(r=>aplicarPagoLote(r,{id_lote:lote.id,referencia_banco:'SIM-PAG-TEST-01'})));
+  console.log('OK: nuevo portal, cotejo, corrección, autorización de Jefatura y pago único.');
  });
  console.log('VALIDACIÓN PostgreSQL COMPLETA en base efímera.');
  process.exit(0);
