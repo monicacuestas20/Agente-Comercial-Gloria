@@ -101,3 +101,8 @@ body.modo-cliente .top-tabs{visibility:hidden}
 .rc-form{display:flex;flex-wrap:wrap;gap:12px 18px;margin-top:12px;align-items:flex-end}
 .rc-form select{padding:7px 9px;border:1px solid #cbdcf4;border-radius:8px;min-width:220px}
 .rc-pod{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+/* Vista del proveedor: solo ve su portal. */
+[data-solo="proveedor"]{display:none!important}
+body.modo-proveedor [data-solo="proveedor"]{display:flex!important}
+body.modo-proveedor .top-tabs,body.modo-proveedor .sidebar>:not([data-solo="proveedor"]):not(.sidebar-spacer):not(.side-footer){display:none!important}
