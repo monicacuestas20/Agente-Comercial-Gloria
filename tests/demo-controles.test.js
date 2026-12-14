@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {destinoReloj,referenciaDemo} from '../public/demo-controles.js';
+test('avance asistido conserva fecha actual y no acepta retroceso ni fecha inválida',()=>{assert.equal(destinoReloj('2026-12-21','2026-12-22'),'2026-12-22');assert.throws(()=>destinoReloj('2026-12-22','2026-12-21'));assert.throws(()=>destinoReloj('2026-12-22','2027-02-30'));});
+test('referencia demo distingue factura, cobro y pago y cada intento',()=>{const a=referenciaDemo('cobro','FAC-001','abc-123');assert.match(a,/^SIM-COB-FAC001-ABC123$/);assert.notEqual(a,referenciaDemo('cobro','FAC-001','abc-124'));assert.notEqual(a,referenciaDemo('pago','FAC-001','abc-123'));assert.throws(()=>referenciaDemo('factura','','abc'));});

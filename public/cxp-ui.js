@@ -1,3 +1,4 @@
+import {referenciaDemo} from './demo-controles.js?v=1';
 // Cuentas por pagar y proveedores con jerarquía: cada paso lo hace quien corresponde y en su propia pantalla.
 // · Proveedor (vista «Proveedor»): ingresa como un proveedor YA registrado por Finanzas y, en secciones separadas, ve sus datos,
 //   mantiene su catálogo, ve sus órdenes de compra, ENVÍA sus facturas y ve sus pagos. No se da de alta a sí mismo ni cambia su cuenta.
@@ -31,7 +32,7 @@ export function vistaProveedor(eg,sel,seccion,h){
     const incid=fac.filter(f=>f.estado==='INCIDENCIA');
     cuerpo=`<section class="card rc-bloque"><h2>Facturas enviadas</h2>${tabla(['Factura','Orden','Total','Estado','Observación','Documento'],fac.map(f=>[h.esc(f.numero),h.esc(oc.find(o=>o.id===f.id_oc)?.numero||'—'),h.money(f.total),h.esc(f.estado),h.esc((f.cotejo?.diferencias||[]).map(d=>d.detalle).join('; ')),h.button('Ver documento',`data-docprov="${h.esc(f.id)}"`,'outline')]),'Aún no enviaste facturas.')}
       ${incid.length?'<div class="notice warn">Tienes facturas en incidencia: no coinciden con la orden o con lo recibido. Envía una factura corregida e indica cuál reemplaza.</div>':''}</section>
-    ${oc.length?form(h,'factura_proveedor','Enviar factura',oculto('id_proveedor',p.id,h)+lista(h,'id_oc','Orden de compra',oc,o=>`${o.numero} · ${o.descripcion}`)+campo('numero','Número de factura')+campo('cantidad','Cantidad facturada','number','min="1"')+campo('fecha','Fecha de emisión','date')+campo('vencimiento','Fecha de vencimiento','date')
+    ${oc.length?form(h,'factura_proveedor','Enviar factura',oculto('id_proveedor',p.id,h)+lista(h,'id_oc','Orden de compra',oc,o=>`${o.numero} · ${o.descripcion}`)+campo('numero','Número de factura')+'<div><button type="button" class="btn outline" data-ref-demo="factura">Generar número de factura demo</button><small class="rc-nota">El proveedor emite el número; en esta simulación puedes generarlo sin escribirlo.</small></div>'+campo('cantidad','Cantidad facturada','number','min="1"')+campo('fecha','Fecha de emisión','date')+campo('vencimiento','Fecha de vencimiento','date')
       +(incid.length?`<label class="field">Corrige a<select name="reemplaza"><option value="">Ninguna</option>${incid.map(f=>`<option value="${h.esc(f.id)}">${h.esc(f.numero)}</option>`).join('')}</select></label>`:''),'Enviar factura')
       :'<div class="card empty">Solo puedes facturar contra una orden de compra de Gloria.</div>'}`;
   }
@@ -142,7 +143,7 @@ export function accionCxp(el){
   if(k==='cargar_demo')return {tipo:'cargar',body:{accion:'cargar_demo'}};
   if(k==='caso_demo')return {tipo:'demo',body:{accion:'caso_demo'}};
   if(k==='lote'){const c=prompt('Saldo de caja disponible (S/). Déjalo vacío si no lo conoces: entonces todo el lote pasa a la Jefatura de Finanzas.','');if(c===null)return null;return {tipo:'lote',body:{accion:'proponer_lote',caja_disponible:c}};}
-  if(k==='aplicar'){const ref=prompt('Referencia del banco (línea del extracto)','');if(ref===null)return null;return {tipo:'aplicar',body:{accion:'aplicar_pago',id_lote:el.dataset.id,referencia_banco:ref}};}
+  if(k==='aplicar'){const sugerida=referenciaDemo('pago',el.dataset.id,crypto.randomUUID());const ref=prompt('Confirma la ejecución simulada del banco. Referencia de operación (puedes sustituirla por una existente):',sugerida);if(ref===null||!ref.trim())return null;return {tipo:'aplicar',body:{accion:'aplicar_pago',id_lote:el.dataset.id,referencia_banco:ref}};}
   if(k==='diferencia'){const m=prompt('¿Por qué debería aprobarse la factura con la diferencia? (lo decide la Jefatura)');if(!m)return null;return {tipo:'diferencia',body:{accion:'aprobar_diferencia',id_factura:el.dataset.id,motivo:m}};}
   return null;
 }
