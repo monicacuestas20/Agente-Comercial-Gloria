@@ -115,7 +115,7 @@ export function agenteFinanzasCompras(p,u,h){
       ${p.proveedores.length?form(h,'cuenta_proveedor','Cambiar cuenta bancaria',`<label class="field">Proveedor<select name="id_proveedor">${opProv}</select></label>`+campo('cuenta_bancaria','Nueva cuenta (CCI)'),'Cambiar cuenta'):''}
       <p class="footnote">El alta y el cambio de cuenta los hace Finanzas, no el proveedor. Una cuenta nueva queda sin verificar y su primer pago lo autoriza la Jefatura.</p></div></div>
     <h2 class="section-title">Bitácora de compras y pagos (solo altas)</h2>
-    <div class="card">${tabla(['Hora','Evento','Actor','Acción'],p.bitacora.slice(0,15).map(b=>[e(String(b.creado_en||'').replace('T',' ').slice(0,16)),e(b.evento),e(b.actor),`<span class="footnote">${e(b.accion)}</span>`]),'Aún no hay movimientos.')}</div>`;
+    <div class="card">${tabla(['Hora','Evento','Actor','Acción'],p.bitacora.slice(0,15).map(b=>[e(String(b.creado_en||'').replace('T',' ').slice(0,16)),e(b.evento),e(b.actor),`<span class="footnote">${e(b.accion)}${b.evento==='CUENTA_VERIFICADA'?'<br>CCI termina en '+e(b.detalle?.cuenta_ultimos4)+' · '+e(b.detalle?.evidencia):''}</span>`]),'Aún no hay movimientos.')}</div>`;
 }
 
 // ======================= JEFATURA DE FINANZAS (decide) =======================
@@ -123,11 +123,12 @@ export function jefaturaFinanzasCompras(p,h){
   const e=h.esc;
   if(!p)return `<h2 class="section-title">Jefatura de Finanzas · compras y pagos</h2>${sinFase3}`;
   const abiertos=p.casos_jefatura.filter(c=>c.estado!=='RESUELTA'),cerrados=p.casos_jefatura.filter(c=>c.estado==='RESUELTA');
+  const verificar=c=>c.tipo==='PAGO_ESCALADO'?'<div class="notice"><b>Verificación bancaria simulada</b><p>Contrasta RUC, titular y CCI con la constancia del proveedor. No hay conexión bancaria real.</p>'+[...new Set((c.expediente?.items||[]).map(i=>i.id_proveedor))].map(id=>{const pv=p.proveedores.find(v=>v.id===id);return pv?'<p>'+e(pv.razon_social)+' · RUC '+e(pv.ruc)+' · CCI '+e(pv.cuenta_bancaria)+' · '+(pv.cuenta_verificada?'Verificada':'Por verificar')+'</p>':''}).join('')+'<label><input type="checkbox" data-cxp-verificar> Confirmo que revisé las cuentas pendientes.</label><label class="field">Evidencia de verificación<input data-cxp-evidencia maxlength="500" placeholder="Ej. Constancia bancaria simulada revisada"></label></div>':'';
   const caso=c=>`<article class="card staff-card"><div class="staff-meta"><strong>${e(c.tipo)}</strong>${h.badge(c.estado,c.estado==='RESUELTA'?'success':'warn')}</div>
     <p>${e(c.motivo)} · nivel ${e(c.nivel||'N4')} · escaló: ${e(c.escalado_por||'—')}</p>
     ${c.expediente?`<details><summary>Expediente armado por el agente</summary><pre class="footnote">${e(JSON.stringify(c.expediente,null,2))}</pre></details>`:''}
     ${c.estado!=='RESUELTA'?`<div class="staff-actions" data-cxp-caso="${e(c.id)}"><label class="field comment">Motivo de la decisión<input data-cxp-comentario maxlength="500" placeholder="Obligatorio"/></label>
-      ${h.button('Aprobar',`data-cxp-decidir="APROBAR" data-id="${e(c.id)}"`,'primary')}${h.button('Rechazar',`data-cxp-decidir="RECHAZAR" data-id="${e(c.id)}"`,'danger')}</div>`
+      ${verificar(c)}${h.button('Aprobar',`data-cxp-decidir="APROBAR" data-id="${e(c.id)}"`,'primary')}${h.button('Rechazar',`data-cxp-decidir="RECHAZAR" data-id="${e(c.id)}"`,'danger')}</div>`
       :`<p><strong>Decisión:</strong> ${e(c.decision?.resolucion||'')} · ${e(c.decidido_por||'')}</p>`}</article>`;
   const entrada=x=>x.tipo==='booleano'?`<select data-cxp-param="${e(x.clave)}"><option value="true"${x.valor===true?' selected':''}>Sí</option><option value="false"${x.valor===false?' selected':''}>No</option></select>`:`<input data-cxp-param="${e(x.clave)}" type="number" min="0" step="any" value="${e(x.valor)}" style="width:110px"/>`;
   const par=x=>`<tr><td><span class="badge">${e(x.flujo||'')}</span> <strong>${e(x.clave)}</strong><br><span class="footnote">${e(x.descripcion)}</span></td><td>${entrada(x)}${x.ajustado?` <span class="footnote">(defecto ${e(String(x.defecto))})</span>`:''}</td><td>${h.button('Guardar',`data-cxp-guardar="${e(x.clave)}"`,'secondary')}</td></tr>`;
@@ -144,7 +145,7 @@ export function jefaturaFinanzasCompras(p,h){
 // Devuelve {tipo,body} para POST /api/compras, o null (no era una acción de compras o se canceló un aviso).
 export function accionCxp(el){
   const k=el.dataset.cxpAccion;
-  if(el.dataset.cxpDecidir){const c=el.closest('[data-cxp-caso]');return {tipo:'decidir',body:{accion:'decidir_caso',id_caso:el.dataset.id,decision:el.dataset.cxpDecidir,comentario:c.querySelector('[data-cxp-comentario]').value}};}
+  if(el.dataset.cxpDecidir){const c=el.closest('[data-cxp-caso]');return {tipo:'decidir',body:{accion:'decidir_caso',id_caso:el.dataset.id,decision:el.dataset.cxpDecidir,comentario:c.querySelector('[data-cxp-comentario]').value,verificacion_bancaria:c.querySelector('[data-cxp-verificar]')?.checked===true,evidencia_bancaria:c.querySelector('[data-cxp-evidencia]')?.value||''}};}
   if(el.dataset.cxpGuardar){const i=document.querySelector(`[data-cxp-param="${CSS.escape(el.dataset.cxpGuardar)}"]`);return {tipo:'param',body:{accion:'fijar_parametro',clave:el.dataset.cxpGuardar,valor:i.value}};}
   if(k===undefined)return null;
   if(k==='cargar_demo')return {tipo:'cargar',body:{accion:'cargar_demo'}};

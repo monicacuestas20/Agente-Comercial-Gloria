@@ -29,7 +29,7 @@ const argumentos={
   aprobar_diferencia:x=>({id_factura:id(x.id_factura,'Factura de proveedor'),motivo:texto(x.motivo)}),
   proponer_lote:x=>({caja_disponible:opcional(x.caja_disponible)}),
   aplicar_pago:x=>({id_lote:id(x.id_lote,'Lote de pago'),referencia_banco:texto(x.referencia_banco,60),fecha:x.fecha?texto(x.fecha,10):undefined}),
-  decidir_caso:x=>({id_caso:id(x.id_caso,'Caso'),decision:x.decision,comentario:texto(x.comentario)}),
+  decidir_caso:x=>({id_caso:id(x.id_caso,'Caso'),decision:x.decision,comentario:texto(x.comentario),verificacion_bancaria:x.verificacion_bancaria===true,evidencia_bancaria:texto(x.evidencia_bancaria)}),
   fijar_parametro:x=>({clave:texto(x.clave,60),valor:x.valor}),
   cargar_demo:()=>({}),
   caso_demo:x=>({caja_disponible:opcional(x.caja_disponible)})

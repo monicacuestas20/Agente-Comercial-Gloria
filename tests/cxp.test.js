@@ -75,19 +75,26 @@ test('FIN-11: el primer pago a un proveedor nuevo escala; la Jefatura lo autoriz
   const p=await proponerLotePago(repo,{hoy:HOY,caja_disponible:50000});
   assert.equal(p.lote,null);assert.equal(p.caso.tipo,'PAGO_ESCALADO');assert.match(p.caso.motivo,/Proveedor nuevo/);
   assert.equal((await proponerLotePago(repo,{hoy:HOY,caja_disponible:50000})).caso,null); // no duplica el caso abierto
-  const d=await decidirCaso(repo,{id_caso:p.caso.id,decision:'APROBAR',comentario:'Proveedor y cuenta verificados',actor:JEFA,hoy:HOY});
+  await assert.rejects(()=>decidirCaso(repo,{id_caso:p.caso.id,decision:'APROBAR',comentario:'sin verificar',actor:JEFA,hoy:HOY}),/verificación bancaria/);
+  const d=await decidirCaso(repo,{id_caso:p.caso.id,decision:'APROBAR',comentario:'Proveedor y cuenta verificados',verificacion_bancaria:true,evidencia_bancaria:'Constancia demo',actor:JEFA,hoy:HOY});
   assert.equal(d.resultado.lote.total,2973.6);assert.equal(repo.tablas.proveedores[0].cuenta_verificada,true);
   const a=await aplicarPagoLote(repo,{id_lote:d.resultado.lote.id,referencia_banco:'BAN-072',fecha:HOY,hoy:HOY});
   assert.equal(a.pagos.length,1);assert.equal(repo.tablas.cuentas_por_pagar[0].saldo,0);assert.equal(repo.tablas.cuentas_por_pagar[0].estado,'PAGADA');
   assert.equal(repo.tablas.lotes_pago[0].estado,'EJECUTADO');
   await assert.rejects(()=>aplicarPagoLote(repo,{id_lote:d.resultado.lote.id,hoy:HOY}),/EJECUTADO/);
   assert.ok(repo.tablas.bitacora_compras.some(e=>e.evento==='PAGO_AUTORIZADO'));
+  assert.ok(repo.tablas.bitacora_compras.some(e=>e.evento==='CUENTA_VERIFICADA'&&e.detalle.evidencia==='Constancia demo'));
+  const segunda=await emitirOrdenCompra(repo,{id_proveedor:prov.id,origen:'PLANEAMIENTO',descripcion:'Reposición',cantidad:10,precio_unitario:28,hoy:HOY});
+  await registrarRecepcionCompra(repo,{id_oc:segunda.id,cantidad:10,fecha:HOY,hoy:HOY});
+  await registrarFacturaProveedor(repo,fp(prov,segunda,{numero:'FP-015',cantidad:10}));
+  const segundo=await proponerLotePago(repo,{hoy:HOY,caja_disponible:50000});assert.equal(segundo.caso,null);assert.equal(segundo.lote.autorizado_por,'Agente de Finanzas');
 });
 
 test('FIN-11: con proveedor verificado el agente autoriza hasta el tope; sobre el tope, sin caja conocida o con caja insuficiente escala',async()=>{
   const {repo,prov,oc}=await escenario();
   await registrarFacturaProveedor(repo,fp(prov,oc,{numero:'FP-013-R',cantidad:90}));
   await repo.actualizar('proveedores',prov.id,{cuenta_verificada:true});
+  await repo.insertar('pagos_proveedor',{id_proveedor:prov.id,monto:1});
   // Sin saldo de caja conocido no se autoriza nada.
   let r=await proponerLotePago(repo,{hoy:HOY});
   assert.equal(r.lote,null);assert.match(r.caso.motivo,/Saldo de caja desconocido/);
@@ -100,7 +107,7 @@ test('FIN-11: con proveedor verificado el agente autoriza hasta el tope; sobre e
   r=await proponerLotePago(repo,{hoy:HOY,caja_disponible:10000});
   assert.equal(r.lote.estado,'AUTORIZADO');assert.equal(r.lote.autorizado_por,'Agente de Finanzas');assert.equal(r.caso,null);
   const ap=armarLotePago({cuentas:[{id:'c1',id_proveedor:'p',numero:'F1',saldo:15000,vencimiento:HOY},{id:'c2',id_proveedor:'p',numero:'F2',saldo:9000,vencimiento:HOY}],
-    proveedores:[{id:'p',cuenta_verificada:true,estado:'ACTIVO'}],hoy:HOY,caja_disponible:100000},P);
+    proveedores:[{id:'p',cuenta_verificada:true,estado:'ACTIVO'}],hoy:HOY,pagos_previos:{p:1},caja_disponible:100000},P);
   assert.equal(ap.total_autorizar,15000);assert.match(ap.escalar[0].motivos[0],/pasaría de S\/ 20000/);
   await assert.rejects(async()=>validarPagoProveedor({monto:5000,saldo:100,fecha:HOY}),/supera el saldo/);
 });
@@ -109,6 +116,7 @@ test('FIN-11: un cambio de cuenta bancaria deja la cuenta sin verificar y el sig
   const {repo,prov,oc}=await escenario();
   await registrarFacturaProveedor(repo,fp(prov,oc,{numero:'FP-013-R',cantidad:90}));
   await repo.actualizar('proveedores',prov.id,{cuenta_verificada:true});
+  await repo.insertar('pagos_proveedor',{id_proveedor:prov.id,monto:1});
   await cambiarCuentaProveedor(repo,{id_proveedor:prov.id,cuenta_bancaria:'00219400000000009999',hoy:HOY});
   const r=await proponerLotePago(repo,{hoy:HOY,caja_disponible:50000});
   assert.equal(r.lote,null);assert.match(r.caso.motivo,/Cuenta bancaria sin verificar|Proveedor nuevo/);
@@ -144,6 +152,7 @@ test('La Jefatura fija los topes; un agente no puede, y el valor nuevo cambia la
   const {repo,prov,oc}=await escenario();
   await registrarFacturaProveedor(repo,fp(prov,oc,{numero:'FP-013-R',cantidad:90}));
   await repo.actualizar('proveedores',prov.id,{cuenta_verificada:true});
+  await repo.insertar('pagos_proveedor',{id_proveedor:prov.id,monto:1});
   await assert.rejects(()=>fijarParametro(repo,{clave:'lote_pago_max',valor:1000,actor:'Agente de Finanzas',hoy:HOY}),/persona de la Jefatura/);
   await assert.rejects(()=>fijarParametro(repo,{clave:'no_existe',valor:1,actor:JEFA,hoy:HOY}),/no existe/);
   await assert.rejects(()=>fijarParametro(repo,{clave:'cotejo_tolerancia_precio_pct',valor:150,actor:JEFA,hoy:HOY}),/porcentaje/);

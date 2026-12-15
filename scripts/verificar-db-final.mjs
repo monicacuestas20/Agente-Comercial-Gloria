@@ -80,7 +80,7 @@ try{
   const buena=await cx(r=>facturaDesdeOrden(r,{...f0,numero:'SIM-FAC-TEST-02',reemplaza:mala.factura.id}));
   assert.equal(buena.factura.estado,'APROBADA');assert.equal(buena.cxp.monto,4720);
   const p=await cx(r=>proponerLotePago(r,{caja_disponible:50000}));assert.ok(p.caso);
-  const d=await cx(r=>decidirCaso(r,{id_caso:p.caso.id,decision:'APROBAR',comentario:'Cuenta verificada en demo',actor:'Jefatura de Finanzas (demo)'}));
+  const d=await cx(r=>decidirCaso(r,{id_caso:p.caso.id,decision:'APROBAR',comentario:'Cuenta verificada en demo',verificacion_bancaria:true,evidencia_bancaria:'Constancia demo CI',actor:'Jefatura de Finanzas (demo)'}));
   const lote=d.resultado.lote;
   await cx(r=>aplicarPagoLote(r,{id_lote:lote.id,referencia_banco:'SIM-PAG-TEST-01'}));
   panel=await cx(panelCompras);assert.equal(panel.cxp.find(x=>x.id===buena.cxp.id).saldo,0);
