@@ -103,7 +103,7 @@ test('Recorridos manuales completos: normal, PC3 y aprobación de Jefatura',{ski
   await paso('bueno, acepto la propuesta',/pagar|cr[eé]dito|contado/i);
   const creditoLibre=await paso('diria que quiero pagar asi al credito que tengo',/cr[eé]dito/i);
   assert.equal(creditoLibre.cotizacion.forma_pago,'CREDITO');
-  await paso('puedo pedir el 10 porciento?',/Jefatura/i);
+  await paso('puedo pedir el 10 porciento?',/(?:Jefatura|responsable comercial)/i);
   assert.equal(m.q.aprobaciones[0].solicitado_pct,10);
   m.reiniciar(false);
   // En la versión actual el nombre bien escrito crea la cotización de inmediato;
@@ -128,12 +128,12 @@ test('Recorridos manuales completos: normal, PC3 y aprobación de Jefatura',{ski
   await paso('la siguiente semana, para el proximo viernes',/2026-11-20/);
   await paso('claro, acepto la propuesta',/pagar|cr[eé]dito|contado/i);
   await paso('bueno quiero usar mi credito',/descuento/i);
-  await paso('quisiera hacer un 10 porciento de descuento',/Jefatura/i);
+  await paso('quisiera hacer un 10 porciento de descuento',/(?:Jefatura|responsable comercial)/i);
   assert.equal(m.q.aprobaciones[0].solicitado_pct,10);
   await m.decidirDescuento(idQ,'APROBAR',9);
   m.q.aprobaciones[0].comentario='El margen solo permite ofrecer 9%.';
-  await paso('como fue eso de mi descuento?',/9.*Observaci[oó]n de Jefatura/i);
-  await paso('lo aprobaron o no?',/9.*Observaci[oó]n de Jefatura/i);
+  await paso('como fue eso de mi descuento?',/9.*Observaci[oó]n de (?:Jefatura|nuestro responsable comercial)/i);
+  await paso('lo aprobaron o no?',/9.*Observaci[oó]n de (?:Jefatura|nuestro responsable comercial)/i);
   const otraOferta=await paso('nono quiero un descuento del 10%',/oferta de 9%/i);
   assert.equal(otraOferta.cotizacion.aprobaciones[0].estado,'OFERTADO');
   assert.equal(otraOferta.cotizacion.aprobaciones.length,1);
@@ -201,7 +201,7 @@ test('Recorridos manuales completos: normal, PC3 y aprobación de Jefatura',{ski
   assert.deepEqual(separadas.cotizacion.entregas.map(x=>x.fecha),['2026-11-14','2026-11-16']);
   await paso('Acepto la entrega',/pagar|cr[eé]dito|contado/i);
   await paso('con mi crédito aprobado',/descuento/i);
-  await paso('Quiero 8% de descuento',/Jefatura/i);
+  await paso('Quiero 8% de descuento',/(?:Jefatura|responsable comercial)/i);
   await m.decidirDescuento(idQ,'APROBAR',8);
   await paso('Acepto el descuento',/direcci[oó]n/i);
   const nuevaMixta=await paso('quiero agregar 10 cajas mas de leche fresca y pedir 6% de desccuento',/25 cajas.*20 cajas.*6%/i);
@@ -242,10 +242,10 @@ test('Recorridos manuales completos: normal, PC3 y aprobación de Jefatura',{ski
   await paso('Quiero recibir el pedido el 16 de noviembre de 2026',/40.*20/i);
   const entrega=await paso('Acepto la entrega',/pagar|credito|contado/i);
   assert.equal(entrega.cotizacion.entrega_aceptada,true);
-  await paso('Quiero 8 % de descuento',/Jefatura/i);
+  await paso('Quiero 8 % de descuento',/(?:Jefatura|responsable comercial)/i);
   assert.equal(m.q.aprobaciones[0].estado,'PENDIENTE_JEFATURA');
   await llamar(gestion,{rol:'jefatura',id_solicitud:'DESC-1',decision:'APROBAR',porcentaje:8});
-  const estado=await paso('¿Cómo va mi cotización?',/Jefatura.*8/i);
+  const estado=await paso('¿Cómo va mi cotización?',/(?:Jefatura|responsable comercial).*8/i);
   assert.equal(estado.cotizacion.total,25629.6);assert.match(estado.respuesta,/25,629\.60/);
   await paso('Acepto',/descuento/i);
   const pagado=await paso('Con mi crédito aprobado',/crédito/i);assert.equal(pagado.cotizacion.forma_pago,'CREDITO');

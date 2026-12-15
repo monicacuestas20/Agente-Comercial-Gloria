@@ -12,7 +12,7 @@ import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUb
 import {produccionCalidad} from './recorrido-ui.js?v=ef23';
 const chatsAlmacen=new Map();
 import {vistaOrquestador,panelCEO} from './orquestador-ui.js?v=ef26';
-import {responderCEO,areaCEO,areasCEO,responderCEOGlobal} from './ceo-consultas.js?v=5';
+import {responderCEO,areaCEO,areasCEO,responderCEOGlobal} from './ceo-consultas.js?v=6';
 // Portal único de venta normal. Se conservan las rutas de pruebas históricas solo en backend.
 const ESCENARIO=null;
 const ES_CASO_PC4=ESCENARIO==='pc4';
@@ -132,7 +132,8 @@ async function consultarCEO(texto){
       const pedidos=d?.pedidos??null,seguimientos=[];
       for(const ped of (pedidos||[]).slice(0,12)){const r=await leer('/api/recorrido?id_pedido='+encodeURIComponent(ped.id_pedido),'Pedido '+ped.id_pedido);if(r?.seguimiento)seguimientos.push(r.seguimiento);}
       if(pedidos)ceo.pedidos=pedidos;
-      const r=responderCEOGlobal(m,{areas,pedidos,compras:c?.panel,finanzas:fin?.panel,datos:b,seguimientos,errores});
+      const aprobaciones=areas.includes('jefatura')?{comercial:(await leer('/api/gestion?rol=jefatura','Jefatura Comercial'))?.solicitudes,credito:(await leer('/api/gestion?rol=finanzas','Créditos'))?.solicitudes}:null;
+      const r=responderCEOGlobal(m,{areas,pedidos,compras:c?.panel,finanzas:fin?.panel,datos:b,seguimientos,aprobaciones,errores});
       ceo.mensajes.push({rol:'agente',...r});
     }else{
       const d=await api('/api/recorrido?id_pedido='+encodeURIComponent(id));

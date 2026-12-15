@@ -43,12 +43,13 @@ export function areasCEO(pregunta,seleccion=''){
  if(/todos|todas|general|empresa|global|panorama|pedidos|camiones|entregas|clientes|comercial|transporte/.test(m))add('pedidos');
  if(/todas las areas|todos los agentes|resumen general|situacion (?:general|de la empresa)|panorama|estado global/.test(m))for(const x of ['pedidos','compras','finanzas','produccion','mantenimiento','jefatura','inventario'])add(x);
  // Las preguntas sobre un pedido seleccionado conservan la consulta detallada, salvo que pidan un dominio general.
+ if(seleccion&&/este pedido|mi pedido|del pedido seleccionado/.test(m)&&!a.includes('compras')&&!a.includes('mantenimiento'))return [];
  if(seleccion&&!a.some(x=>['compras','finanzas','produccion','mantenimiento','jefatura'].includes(x))&&!/todos|todas|general|empresa|global|pedidos|camiones|clientes/.test(m))return [];
  return a.length?a:seleccion?[]:['pedidos'];
 }
 const sumar=(xs,k)=>xs.reduce((s,x)=>s+qty(x[k]),0);
 const fecha=x=>String(x||'').slice(0,10);
-export function responderCEOGlobal(pregunta,{areas=[],pedidos=null,compras=null,finanzas=null,datos=null,seguimientos=[],errores=[]}={}){
+export function responderCEOGlobal(pregunta,{areas=[],pedidos=null,compras=null,finanzas=null,datos=null,seguimientos=[],aprobaciones=null,errores=[]}={}){
  const m=norm(pregunta),bloques=[],destinos=[];
  const add=(titulo,fuente,cuerpo,area)=>{bloques.push(titulo+' · Fuente: '+fuente+'\n'+cuerpo);if(area&&!destinos.includes(area))destinos.push(area);};
  const lista=(xs,fn,max=12)=>xs.length?xs.slice(0,max).map(fn).join('\n')+(xs.length>max?'\nSe muestran '+max+' de '+xs.length+' registros.':''):'No hay registros.';
@@ -58,7 +59,7 @@ export function responderCEOGlobal(pregunta,{areas=[],pedidos=null,compras=null,
    const xs=pedidos||[],mapa=new Map(seguimientos.map(r=>[r.pedido.id_pedido,r]));
    const detalle=lista(xs,x=>{const r=mapa.get(x.id_pedido),o=r?.orquestacion,c=r?.cifras;return x.id_pedido+' · '+x.razon_social+' · '+x.estado+' · '+money(x.total)+(c?' · Preparado '+c.preparado+'/'+c.pedido+' · Entregado '+c.entregado+'/'+c.pedido:'')+(o?' · Responsable: '+o.agente+' · '+o.accion+(o.requiere_persona?' (intervención humana)':''):'');});
    add('Comercial y recorrido de pedidos','ERP / WMS / TMS',pedidos===null?no:xs.length+' pedido(s) registrados.\n'+detalle+(xs.length>seguimientos.length?'\nSelecciona un pedido para obtener el detalle completo de sus agentes.':''),'ag_comercial');
-   if(/camion|vehiculo|transport|entreg|despach/.test(m)){
+   if(/camion|vehiculo|transport|entreg|despach|conductor|ruta|ubicacion/.test(m)){
      const gs=seguimientos.flatMap(r=>(r.guias||[]).map(g=>({g,id:r.pedido.id_pedido})));
      add('Transporte','TMS / guías',lista(gs,({g,id})=>{const p=posicionDemo(g);return g.numero+' · pedido '+id+' · '+g.estado+' · '+(g.transporte?.vehiculo||g.transporte?.vehiculo_tipo||'sin vehículo registrado')+' · '+p.estado;})+'\nUbicación simulada; no GPS real. Cobertura: '+seguimientos.length+' de '+xs.length+' pedidos.','ag_transporte');
    }
@@ -73,7 +74,7 @@ export function responderCEOGlobal(pregunta,{areas=[],pedidos=null,compras=null,
        const c=o.confirmacion||{},fs=compras.facturas.filter(f=>f.id_oc===o.id),deudas=pend.filter(d=>fs.some(f=>f.id===d.id_factura_prov)),pagadas=compras.cxp.filter(d=>fs.some(f=>f.id===d.id_factura_prov)&&qty(d.saldo)===0);
        const siguiente=o.estado!=='EMITIDA'?o.estado:c.requiere&&!c.confirmada?'Proveedor: confirmar orden y fecha':fs.some(f=>f.estado==='INCIDENCIA')?'Proveedor / Finanzas: corregir factura':deudas.length?deudas.some(d=>casos.some(k=>k.expediente?.items?.some(i=>i.id_cxp===d.id)))?'Jefatura: autorización':deudas.some(d=>lotes.some(l=>l.items?.some(i=>i.id_cxp===d.id)))?'Finanzas: aplicar pago bancario':'Finanzas: programar pago':qty(o.recibido)<qty(o.cantidad)?'Almacén: recepción pendiente':pagadas.length?'Pago registrado':'Proveedor: enviar factura';
        return o.numero+' · '+nombre(o.id_proveedor)+' · '+o.origen+' · recibido '+qty(o.recibido)+'/'+qty(o.cantidad)+(c.fecha_entrega?' · fecha acordada '+fmt(c.fecha_entrega):'')+' · '+siguiente;
-     })+'\nVentana de pago hasta '+fmt(compras.ventana_hasta)+'. Autorización no equivale a pago.','ag_finanzas');
+     })+'\nProveedores: '+lista(compras.proveedores,p=>p.razon_social+' · '+(p.cuenta_verificada?'cuenta verificada':'cuenta por verificar')+' · saldo '+money(sumar(pend.filter(c=>c.id_proveedor===p.id),'saldo')))+'\nVentana de pago hasta '+fmt(compras.ventana_hasta)+'. Autorización no equivale a pago.','ag_finanzas');
    }
  }
  if(areas.includes('finanzas')){
@@ -87,5 +88,9 @@ export function responderCEOGlobal(pregunta,{areas=[],pedidos=null,compras=null,
    add('Mantenimiento','ERP / mantenimiento y solicitudes de gasto',!datos&&!finanzas?no:(datos?(ma.length?lista(ma,x=>(x.id_evento||'Evento')+' · '+x.duracion_horas+' horas'):'No hay paradas de mantenimiento registradas en esta sesión.'):'No se pudo consultar el plan de mantenimiento.')+'\n'+(finanzas?lista(g,x=>x.concepto+' · '+money(x.monto)+' · '+x.estado):'No se pudieron consultar los gastos.'),'ag_mantenimiento');
  }
  if(areas.includes('jefatura'))add('Jefatura de Finanzas','ERP / casos escalados',compras?lista(compras.casos_jefatura.filter(x=>x.estado!=='RESUELTA'),x=>x.id+' · '+x.tipo+' · '+x.motivo)+'\nLas aprobaciones son humanas; este chat no las ejecuta.':no,'finanzas');
+ if(areas.includes('jefatura')){
+   if(aprobaciones?.comercial)add('Jefatura Comercial','ERP / solicitudes de descuento',lista(aprobaciones.comercial.filter(x=>x.estado==='PENDIENTE_JEFATURA'),x=>x.id_solicitud+' · '+x.razon_social+' · '+x.solicitado_pct+' % · '+x.estado)+'\nDecisión humana.','jefatura');
+   if(aprobaciones?.credito)add('Jefatura de Finanzas · créditos','ERP / solicitudes de crédito',lista(aprobaciones.credito.filter(x=>x.estado==='PENDIENTE_FINANZAS'),x=>x.id_solicitud+' · '+x.razon_social+' · '+x.estado)+'\nDecisión humana.','finanzas');
+ }
  return {texto:'Consulta general de Gloria'+(hoy?' · Fecha de negocio: '+fmt(hoy):'')+'\n'+bloques.join('\n\n')+(errores.length?'\n\nFuentes no disponibles: '+errores.join('; '):'')+'\n\nConsulta informativa; no modifica pedidos ni autoriza operaciones.',area:destinos.length===1?destinos[0]:null};
 }
