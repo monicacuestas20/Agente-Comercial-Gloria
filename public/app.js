@@ -2,7 +2,7 @@ import {destinoReloj,referenciaDemo} from './demo-controles.js?v=1';
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {agenteFinanzasCobranza,jefaturaFinanzasCierre,gastoMantenimiento,accionFin} from './fin-ui.js?v=1';
-import {SECCIONES_PROVEEDOR,vistaProveedor,ordenesDelArea,recepcionCompras,agenteFinanzasCompras,jefaturaFinanzasCompras,documentoFacturaProveedor,accionCxp} from './cxp-ui.js?v=2';
+import {SECCIONES_PROVEEDOR,vistaProveedor,ordenesDelArea,recepcionCompras,agenteFinanzasCompras,jefaturaFinanzasCompras,documentoFacturaProveedor,accionCxp} from './cxp-ui.js?v=3';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef23';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);

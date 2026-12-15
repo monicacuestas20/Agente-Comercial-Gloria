@@ -12,6 +12,8 @@ const campo=(n,t,tipo='text',extra='')=>`<label class="field">${t}<input name="$
 const lista=(h,n,t,arr,txt)=>`<label class="field">${t}<select name="${n}">${arr.map(x=>`<option value="${h.esc(x.id)}">${h.esc(txt(x))}</option>`).join('')}</select></label>`;
 const form=(h,accion,titulo,campos,boton=titulo)=>`<form class="card rc-bloque form-grid" data-cxp="${accion}"><h2 class="wide">${h.esc(titulo)}</h2>${campos}<button type="submit" class="btn primary">${h.esc(boton)}</button></form>`;
 const oculto=(n,v,h)=>`<input type="hidden" name="${n}" value="${h.esc(v)}">`;
+const estadoOC=o=>o.confirmacion?.confirmada?'Confirmada para '+o.confirmacion.fecha_entrega:o.confirmacion?.requiere?'Pendiente de confirmación':'Confirmación asumida (orden anterior o S13)';
+const flujoCompras='<div class="notice"><b>Recorrido de compra:</b> Planeamiento / Mantenimiento emite la orden → Proveedor confirma fecha → Almacén recibe → Proveedor envía factura → Finanzas valida y programa el pago → Jefatura decide excepciones → Banco simulado ejecuta → Finanzas aplica el pago.</div>';
 const sinFase3='<div class="notice">Cargando. Si no aparece, ejecuta <code>sql/11_cuentas_por_pagar.sql</code> en Supabase.</div>';
 
 // ---------- Portal del proveedor ----------
@@ -25,9 +27,9 @@ export function vistaProveedor(eg,sel,seccion,h){
   const mias=a=>(a||[]).filter(x=>x.id_proveedor===p.id),oc=mias(eg.ordenes),fac=mias(eg.facturas);
   let cuerpo='';
   if(seccion==='prov_catalogo')cuerpo=`<section class="card rc-bloque"><h2>Productos y precios que ofreces a Gloria</h2>${tabla(['Producto','Precio sin IGV'],mias(eg.catalogo).map(c=>[h.esc(c.producto),h.money(c.precio_unitario)]),'Tu catálogo está vacío.')}
-      <small class="rc-nota">Gloria compra al precio de tu catálogo: no se digita en la orden ni en la factura.</small></section>
-    ${form(h,'catalogo','Añadir producto al catálogo',oculto('id_proveedor',p.id,h)+campo('producto','Producto')+campo('precio_unitario','Precio sin IGV','number','min="0.01"'),'Añadir producto')}`;
-  else if(seccion==='prov_ordenes')cuerpo=`<section class="card rc-bloque"><h2>Órdenes de compra que te emitió Gloria</h2>${tabla(['Orden','Detalle','Cantidad','Precio sin IGV','Estado'],oc.map(o=>[h.esc(o.numero),h.esc(o.descripcion),o.cantidad,h.money(o.precio_unitario),h.esc(o.estado)]),'Aún no tienes órdenes de compra.')}</section>`;
+      <small class="rc-nota">El nuevo precio solo afecta órdenes futuras. Las emitidas conservan el precio acordado.</small></section>
+    ${form(h,'catalogo','Añadir producto al catálogo',oculto('id_proveedor',p.id,h)+campo('producto','Producto')+campo('precio_unitario','Precio sin IGV','number','min="0.01"'),'Añadir producto')}${mias(eg.catalogo).map(c=>form(h,'precio_catalogo','Actualizar precio · '+c.producto,oculto('id_proveedor',p.id,h)+oculto('id_item',c.id,h)+campo('precio_unitario','Nuevo precio sin IGV','number','min="0.01" value="'+h.esc(c.precio_unitario)+'"'),'Guardar precio')).join('')}`;
+  else if(seccion==='prov_ordenes')cuerpo=`<section class="card rc-bloque"><h2>Órdenes de compra que te emitió Gloria</h2>${tabla(['Orden','Detalle','Cantidad','Precio sin IGV','Estado'],oc.map(o=>[h.esc(o.numero),h.esc(o.descripcion),o.cantidad,h.money(o.precio_unitario),h.esc(estadoOC(o))]),'Aún no tienes órdenes de compra.')}</section>${oc.filter(o=>o.estado==='EMITIDA'&&!o.confirmacion?.confirmada&&!o.recibido).map(o=>form(h,'confirmar_oc','Confirmar '+o.numero,oculto('id_proveedor',p.id,h)+oculto('id_oc',o.id,h)+campo('fecha_entrega','Fecha comprometida','date','min="'+h.esc(eg.hoy)+'"'),'Confirmar orden y fecha')).join('')}`;
   else if(seccion==='prov_facturas'){
     const incid=fac.filter(f=>f.estado==='INCIDENCIA');
     cuerpo=`<section class="card rc-bloque"><h2>Facturas enviadas</h2>${tabla(['Factura','Orden','Total','Estado','Observación','Documento'],fac.map(f=>[h.esc(f.numero),h.esc(oc.find(o=>o.id===f.id_oc)?.numero||'—'),h.money(f.total),h.esc(f.estado),h.esc((f.cotejo?.diferencias||[]).map(d=>d.detalle).join('; ')),h.button('Ver documento',`data-docprov="${h.esc(f.id)}"`,'outline')]),'Aún no enviaste facturas.')}
@@ -40,7 +42,7 @@ export function vistaProveedor(eg,sel,seccion,h){
     <section class="card rc-bloque"><h2>Pagos recibidos</h2>${tabla(['Pago','Monto','Fecha','Operación'],mias(eg.pagos).map(x=>[h.esc(x.numero),h.money(x.monto),h.day(x.fecha),h.esc(x.referencia_banco||'—')]),'Aún no recibiste pagos.')}</section>`;
   else cuerpo=`<section class="card rc-bloque"><h2>Datos registrados en Gloria</h2><p><b>${h.esc(p.razon_social)}</b><br/>RUC: ${h.esc(p.ruc)}<br/>Cuenta bancaria (CCI): ${h.esc(p.cuenta_bancaria)} ${p.cuenta_verificada?h.badge('Verificada','success'):h.badge('Por verificar','warn')}<br/>Estado: ${h.esc(p.estado||'ACTIVO')}</p>
     <small class="rc-nota">Tu registro y cualquier cambio de cuenta bancaria los hace el área de Finanzas de Gloria. Por control antifraude, una cuenta nueva se verifica antes del siguiente pago.</small></section>`;
-  return titulo+ingreso+cuerpo;
+  return titulo+ingreso+flujoCompras+cuerpo;
 }
 
 // ---------- Órdenes de compra por área (Planeamiento o Mantenimiento) ----------
@@ -51,13 +53,14 @@ export function ordenesDelArea(eg,h,origen){
   const propias=eg.ordenes.filter(o=>o.origen===origen);
   const emitir=eg.catalogo?.length?form(h,'orden_compra',`Emitir orden de compra (${area})`,oculto('origen',origen,h)+lista(h,'id_item','Producto del catálogo',eg.catalogo,c=>`${nombre(c.id_proveedor)} · ${c.producto} · ${h.money(c.precio_unitario)}`)+campo('cantidad','Cantidad','number','min="1"'),'Emitir orden')
     :'<div class="card empty">Para comprar, el proveedor debe cargar antes su catálogo (Portal del proveedor → Mi catálogo).</div>';
-  return `<h2 class="section-title">Compras de ${area}</h2><div class="rc-grid2"><section class="card rc-bloque"><h2>Órdenes emitidas por ${area}</h2>${tabla(['Orden','Proveedor','Detalle','Cantidad','Estado'],propias.map(o=>[h.esc(o.numero),h.esc(nombre(o.id_proveedor)),h.esc(o.descripcion),o.cantidad,h.esc(o.estado)]),'Sin órdenes.')}</section>${emitir}</div>`;
+  return `<h2 class="section-title">Compras de ${area}</h2><div class="rc-grid2"><section class="card rc-bloque"><h2>Órdenes emitidas por ${area}</h2>${tabla(['Orden','Proveedor','Detalle','Cantidad','Estado'],propias.map(o=>[h.esc(o.numero),h.esc(nombre(o.id_proveedor)),h.esc(o.descripcion),o.cantidad,h.esc(estadoOC(o))]),'Sin órdenes.')}</section>${emitir}</div>`;
 }
 export function recepcionCompras(eg,h){
   if(!eg)return `<h2 class="section-title">Recepción de compras</h2>${sinFase3}`;
   const nombre=id=>eg.proveedores.find(p=>p.id===id)?.razon_social||'';
-  const abiertas=eg.ordenes.filter(o=>o.estado!=='CERRADA'&&Number(o.recibido||0)<Number(o.cantidad));
-  return `<h2 class="section-title">Recepción de compras (segunda vía del cotejo)</h2><div class="rc-grid2"><section class="card rc-bloque"><h2>Órdenes por recibir</h2>${tabla(['Orden','Proveedor','Detalle','Pedido','Recibido'],abiertas.map(o=>[h.esc(o.numero),h.esc(nombre(o.id_proveedor)),h.esc(o.descripcion),o.cantidad,Number(o.recibido||0)]),'No hay órdenes por recibir.')}</section>
+  const pendientes=eg.ordenes.filter(o=>o.estado==='EMITIDA'&&o.confirmacion?.requiere&&!o.confirmacion.confirmada);
+  const abiertas=eg.ordenes.filter(o=>o.estado==='EMITIDA'&&(!o.confirmacion?.requiere||o.confirmacion.confirmada)&&Number(o.recibido||0)<Number(o.cantidad));
+  return `<h2 class="section-title">Recepción de compras (segunda vía del cotejo)</h2>${flujoCompras}<p>${pendientes.length} orden(es) esperan confirmación del proveedor. Almacén registra únicamente la recepción física.</p><div class="rc-grid2"><section class="card rc-bloque"><h2>Órdenes por recibir</h2>${tabla(['Orden','Proveedor','Detalle','Pedido','Recibido','Fecha comprometida'],abiertas.map(o=>[h.esc(o.numero),h.esc(nombre(o.id_proveedor)),h.esc(o.descripcion),o.cantidad,Number(o.recibido||0),h.esc(o.confirmacion?.fecha_entrega||'Sin fecha (orden anterior)')]),'No hay órdenes por recibir.')}</section>
     ${abiertas.length?form(h,'recepcion_compra','Registrar recepción',lista(h,'id_oc','Orden',abiertas,o=>`${o.numero} · ${o.descripcion}`)+campo('cantidad','Cantidad recibida','number','min="1"')+campo('recibido_por','Recibido por'),'Registrar recepción'):''}</div>`;
 }
 
@@ -93,12 +96,16 @@ export function agenteFinanzasCompras(p,u,h){
   if(u?.tipo==='diferencia')r=`<p>Excepción enviada a la Jefatura de Finanzas: ${e(u.r.caso?.motivo||'')}</p>`;
   const opProv=p.proveedores.map(x=>`<option value="${e(x.id)}">${e(x.razon_social)}</option>`).join('');
   const saldo=cxp.reduce((t,c)=>t+Number(c.saldo),0);
-  return `<h2 class="section-title">Proveedores y cuentas por pagar</h2>
+  const dias=p.parametros.find(x=>x.clave==='pago_ventana_dias')?.valor;
+  const casos=p.casos_jefatura.filter(c=>c.estado!=='RESUELTA'&&c.tipo==='PAGO_ESCALADO');
+  const tarea=c=>lotes.some(l=>l.items.some(i=>i.id_cxp===c.id))?'Finanzas: aplicar pago tras ejecución bancaria':casos.some(k=>k.expediente?.items?.some(i=>i.id_cxp===c.id))?'Jefatura: revisar autorización':String(c.vencimiento).slice(0,10)>p.ventana_hasta?'Finanzas: esperar ventana de pago':'Finanzas: proponer lote';
+
+  return `<h2 class="section-title">Proveedores y cuentas por pagar</h2>${flujoCompras}<div class="notice"><b>Ventana de pago: ${e(dias)} días.</b> Desde ${h.day(p.hoy)} se evalúan facturas vencidas o que vencen hasta ${h.day(p.ventana_hasta)}, inclusive. Entrar en la ventana no significa autorización. La caja se informa al proponer el lote o se obtiene del último extracto registrado; si es desconocida se escala.</div>
     <div class="rc-strip card"><span><b>Por pagar:</b> ${soles(saldo)}</span><span><b>Facturas pendientes de pago:</b> ${cxp.length}</span><span><b>En incidencia:</b> ${inc.length}</span><span><b>Lotes por aplicar:</b> ${lotes.length}</span></div>
     <div class="toolbar"><button class="btn secondary" data-cxp-accion="lote">Proponer lote de pago</button><button class="btn outline" data-cxp-accion="cargar_demo">Cargar proveedores de demostración</button><button class="btn outline" data-cxp-accion="caso_demo">Cargar caso demo de egresos (S13)</button></div>
     ${r?`<div class="card">${r}</div>`:''}
-    <div class="rc-grid2"><section class="card rc-bloque"><h2>Cuentas por pagar (${cxp.length})</h2>${tabla(['Factura','Proveedor','Saldo','Vence','Estado'],cxp.map(c=>[e(c.numero),e(prov(c.id_proveedor)),soles(c.saldo),h.day(c.vencimiento),e(c.estado)]),'Nada por pagar.')}
-      <h2>Lotes autorizados, por aplicar (${lotes.length})</h2>${tabla(['Lote','Total','Autorizó',''],lotes.map(l=>[e(l.numero),soles(l.total),e(l.autorizado_por),h.button('Aplicar pago del banco',`data-cxp-accion="aplicar" data-id="${e(l.id)}"`,'secondary')]),'Sin lotes por aplicar.')}</section>
+    <div class="rc-grid2"><section class="card rc-bloque"><h2>Cuentas por pagar (${cxp.length})</h2>${tabla(['Factura','Proveedor','Saldo','Vence','Estado','Responsable y siguiente paso'],cxp.map(c=>[e(c.numero),e(prov(c.id_proveedor)),soles(c.saldo),h.day(c.vencimiento),e(c.estado),e(tarea(c))]),'Nada por pagar.')}
+      <h2>Lotes autorizados, por aplicar (${lotes.length})</h2><p>Autorizar no es pagar. Confirma la ejecución simulada del banco y luego aplica el pago.</p>${tabla(['Lote','Total','Autorizó',''],lotes.map(l=>[e(l.numero),soles(l.total),e(l.autorizado_por),h.button('Aplicar pago del banco',`data-cxp-accion="aplicar" data-id="${e(l.id)}"`,'secondary')]),'Sin lotes por aplicar.')}</section>
     <section class="card rc-bloque"><h2>Facturas de proveedores (${p.facturas.length})</h2>${tabla(['Factura','Proveedor','Total','Estado',''],p.facturas.map(f=>[e(f.numero),e(prov(f.id_proveedor)),soles(f.total),e(f.estado),h.button('Ver documento',`data-docprov="${e(f.id)}"`,'outline')]),'Ningún proveedor ha enviado facturas todavía.')}</section>
     <section class="card rc-bloque"><h2>Facturas de proveedor en incidencia (${inc.length})</h2>${tabla(['Factura','Proveedor','Diferencia sin IGV','Motivo',''],inc.map(f=>[e(f.numero),e(prov(f.id_proveedor)),soles(f.cotejo?.importe_diferencia),`<span class="footnote">${e((f.cotejo?.diferencias||[]).map(d=>d.detalle).join('; '))}</span>`,h.button('Pedir excepción a la Jefatura',`data-cxp-accion="diferencia" data-id="${e(f.id)}"`,'outline')]),'Ninguna: todas cuadran con la orden y la recepción.')}
       <p class="footnote">El agente pide la corrección al proveedor. Aprobar una diferencia fuera de tolerancia solo lo decide la Jefatura de Finanzas.</p></section></div>
@@ -142,7 +149,7 @@ export function accionCxp(el){
   if(k===undefined)return null;
   if(k==='cargar_demo')return {tipo:'cargar',body:{accion:'cargar_demo'}};
   if(k==='caso_demo')return {tipo:'demo',body:{accion:'caso_demo'}};
-  if(k==='lote'){const c=prompt('Saldo de caja disponible (S/). Déjalo vacío si no lo conoces: entonces todo el lote pasa a la Jefatura de Finanzas.','');if(c===null)return null;return {tipo:'lote',body:{accion:'proponer_lote',caja_disponible:c}};}
+  if(k==='lote'){const c=prompt('Saldo de caja disponible (S/). Déjalo vacío para usar el último extracto; si no existe, el caso pasa a Jefatura.','');if(c===null)return null;return {tipo:'lote',body:{accion:'proponer_lote',caja_disponible:c}};}
   if(k==='aplicar'){const sugerida=referenciaDemo('pago',el.dataset.id,crypto.randomUUID());const ref=prompt('Confirma la ejecución simulada del banco. Referencia de operación (puedes sustituirla por una existente):',sugerida);if(ref===null||!ref.trim())return null;return {tipo:'aplicar',body:{accion:'aplicar_pago',id_lote:el.dataset.id,referencia_banco:ref}};}
   if(k==='diferencia'){const m=prompt('¿Por qué debería aprobarse la factura con la diferencia? (lo decide la Jefatura)');if(!m)return null;return {tipo:'diferencia',body:{accion:'aprobar_diferencia',id_factura:el.dataset.id,motivo:m}};}
   return null;

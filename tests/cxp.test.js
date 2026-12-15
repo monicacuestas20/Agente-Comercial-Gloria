@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {repoMemoria} from './cxp_memoria.mjs';
 import {registrarProveedor,cambiarCuentaProveedor,emitirOrdenCompra,registrarRecepcionCompra,registrarFacturaProveedor,solicitarAprobacionDiferencia,proponerLotePago,aplicarPagoLote,
-  decidirCaso,fijarParametro,registrarProductoProveedor,ordenDesdeCatalogo,facturaDesdeOrden,cargarProveedoresDemo,casoDemoEgresos,panelCompras} from '../lib/cxp.js';
+  decidirCaso,fijarParametro,registrarProductoProveedor,cambiarPrecioCatalogo,confirmarOrdenProveedor,ordenDesdeCatalogo,facturaDesdeOrden,cargarProveedoresDemo,casoDemoEgresos,panelCompras} from '../lib/cxp.js';
 import {cotejarTresVias,armarLotePago,proveedorRequiereJefatura,validarPagoProveedor,validarProveedor,esDuplicada,parametrosEfectivos} from '../lib/cxp-reglas.js';
 
 const P=parametrosEfectivos(),HOY='2026-12-14',JEFA='Jefatura de Finanzas (demo)';
@@ -131,6 +131,10 @@ test('Catálogo: el precio de la orden y de la factura sale del catálogo del pr
   const oc=await ordenDesdeCatalogo(repo,{id_item:item.id,origen:'MANTENIMIENTO',cantidad:10000,hoy:HOY,actor:'Agente de Mantenimiento'});
   assert.equal(oc.precio_unitario,0.4);assert.equal(oc.subtotal,4000);assert.equal(oc.solicitado_por,'Agente de Mantenimiento');
   await assert.rejects(()=>ordenDesdeCatalogo(repo,{id_item:item.id,origen:'GASTO',cantidad:1,hoy:HOY}),/PLANEAMIENTO o MANTENIMIENTO/);
+  await assert.rejects(()=>registrarRecepcionCompra(repo,{id_oc:oc.id,cantidad:10000,fecha:HOY,hoy:HOY}),/confirmar primero/);
+  await confirmarOrdenProveedor(repo,{id_oc:oc.id,id_proveedor:prov.id,fecha_entrega:HOY,hoy:HOY});
+  await cambiarPrecioCatalogo(repo,{id_item:item.id,id_proveedor:prov.id,precio_unitario:0.5,hoy:HOY});
+  const nueva=await ordenDesdeCatalogo(repo,{id_item:item.id,origen:'PLANEAMIENTO',cantidad:10,hoy:HOY});assert.equal(nueva.precio_unitario,0.5);
   await registrarRecepcionCompra(repo,{id_oc:oc.id,cantidad:10000,fecha:HOY,hoy:HOY});
   const f=await facturaDesdeOrden(repo,{id_proveedor:prov.id,id_oc:oc.id,numero:'F001-123',cantidad:10000,fecha:HOY,vencimiento:'2027-01-13',hoy:HOY});
   assert.equal(f.factura.estado,'APROBADA');assert.equal(f.cxp.monto,4720); // 10 000 × 0,40 = 4 000 + IGV 18 %

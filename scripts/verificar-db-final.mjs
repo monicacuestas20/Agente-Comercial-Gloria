@@ -8,7 +8,7 @@ import {crearCotizacion,proponerEntrega,aceptarEntrega,confirmarDireccion,confir
 import {conRepo} from '../lib/recorrido-db.js';
 import {seguimiento,chatAlmacen,liberarProduccion,finalizarAlmacen,salirConGuia,recibirYFacturar,intentarFacturar,proyectarCobro} from '../lib/recorrido.js';
 import {conRepoCxp,configurarFinanzas} from '../lib/cxp-db.js';
-import {cargarProveedoresDemo,panelCompras,ordenDesdeCatalogo,registrarRecepcionCompra,facturaDesdeOrden,proponerLotePago,decidirCaso,aplicarPagoLote} from '../lib/cxp.js';
+import {cargarProveedoresDemo,panelCompras,ordenDesdeCatalogo,confirmarOrdenProveedor,registrarRecepcionCompra,facturaDesdeOrden,proponerLotePago,decidirCaso,aplicarPagoLote} from '../lib/cxp.js';
 import {siguienteLaborable,sumarDias} from '../lib/rules.js';
 import {capacidadPicking} from '../lib/almacen-chat.js';
 const url=new URL(process.env.DATABASE_URL||'postgres://invalid');
@@ -72,6 +72,7 @@ try{
   const item=panel.catalogo.find(x=>x.producto==='Latas para leche evaporada');
   assert.ok(item);
   const oc=await cx(r=>ordenDesdeCatalogo(r,{id_item:item.id,origen:'PLANEAMIENTO',cantidad:10000}));
+  await cx(r=>confirmarOrdenProveedor(r,{id_oc:oc.id,id_proveedor:item.id_proveedor,fecha_entrega:entrega}));
   await cx(r=>registrarRecepcionCompra(r,{id_oc:oc.id,cantidad:10000,fecha:entrega,recibido_por:'Almacén'}));
   const f0={id_oc:oc.id,id_proveedor:item.id_proveedor,cantidad:10000,fecha:entrega,vencimiento:entrega};
   const mala=await cx(r=>facturaDesdeOrden(r,{...f0,numero:'SIM-FAC-TEST-01',cantidad:10001}));
