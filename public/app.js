@@ -11,8 +11,8 @@ import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlm
 import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS} from './almacen-ui.js?v=ef22';
 import {produccionCalidad} from './recorrido-ui.js?v=ef23';
 const chatsAlmacen=new Map();
-import {vistaOrquestador,panelCEO} from './orquestador-ui.js?v=ef18';
-import {responderCEO,areaCEO} from './ceo-consultas.js?v=4';
+import {vistaOrquestador,panelCEO} from './orquestador-ui.js?v=ef26';
+import {responderCEO,areaCEO,areasCEO,responderCEOGlobal} from './ceo-consultas.js?v=5';
 // Portal único de venta normal. Se conservan las rutas de pruebas históricas solo en backend.
 const ESCENARIO=null;
 const ES_CASO_PC4=ESCENARIO==='pc4';
@@ -116,16 +116,29 @@ function avisoRecorrido(){
 async function cargarPedidosCEO(){
   if(app.rol!=='personal'||ceo.cargando)return;
   ceo.cargando=true;ceo.error=null;
-  try{const d=await api('/api/recorrido?listar=1');ceo.pedidos=d.pedidos||[];if(!ceo.pedidos.some(p=>p.id_pedido===ceo.seleccion))ceo.seleccion=ceo.pedidos.length===1?ceo.pedidos[0].id_pedido:'';}
+  try{const d=await api('/api/recorrido?listar=1');ceo.pedidos=d.pedidos||[];if(!ceo.pedidos.some(p=>p.id_pedido===ceo.seleccion))ceo.seleccion='';}
   catch(e){ceo.error=e.message;}finally{ceo.cargando=false;}
 }
 async function consultarCEO(texto){
   if(app.rol!=='personal')return;
   const m=String(texto||'').trim();if(!m)return;
-  if(!ceo.seleccion){ceo.mensajes.push({rol:'usuario',texto:m},{rol:'agente',texto:'Selecciona el pedido que quieres consultar. Hay varios pedidos posibles o aún no existe uno.'});render();return;}
-  const id=ceo.seleccion;ceo.mensajes.push({rol:'usuario',texto:m});render();
-  try{const d=await api('/api/recorrido?id_pedido='+encodeURIComponent(id));ceo.mensajes.push({rol:'agente',texto:responderCEO(m,d.seguimiento,app.datos.productos),area:areaCEO(m,d.seguimiento),id_pedido:id});}
-  catch(e){ceo.mensajes.push({rol:'agente',texto:'No pude consultar el pedido: '+e.message});}render();
+  const id=ceo.seleccion,areas=areasCEO(m,id);
+  ceo.mensajes.push({rol:'usuario',texto:m});render();
+  try{
+    if(areas.length){
+      const errores=[],leer=async(url,etiqueta)=>{try{return await api(url);}catch(e){errores.push(etiqueta+': '+e.message);return null;}};
+      const necesitaCompras=areas.some(x=>['compras','jefatura','mantenimiento'].includes(x)),necesitaFin=areas.some(x=>['finanzas','mantenimiento'].includes(x)),necesitaDatos=areas.some(x=>['produccion','inventario','mantenimiento'].includes(x));
+      const [d,c,fin,b]=await Promise.all([areas.includes('pedidos')?leer('/api/recorrido?listar=1','Pedidos'):null,necesitaCompras?leer('/api/compras','Compras'):null,necesitaFin?leer('/api/finanzas','Finanzas'):null,necesitaDatos?leer('/api/bootstrap?cliente_id='+encodeURIComponent(app.clienteId),'Inventario/producción'):null]);
+      const pedidos=d?.pedidos??null,seguimientos=[];
+      for(const ped of (pedidos||[]).slice(0,12)){const r=await leer('/api/recorrido?id_pedido='+encodeURIComponent(ped.id_pedido),'Pedido '+ped.id_pedido);if(r?.seguimiento)seguimientos.push(r.seguimiento);}
+      if(pedidos)ceo.pedidos=pedidos;
+      const r=responderCEOGlobal(m,{areas,pedidos,compras:c?.panel,finanzas:fin?.panel,datos:b,seguimientos,errores});
+      ceo.mensajes.push({rol:'agente',...r});
+    }else{
+      const d=await api('/api/recorrido?id_pedido='+encodeURIComponent(id));
+      ceo.mensajes.push({rol:'agente',texto:responderCEO(m,d.seguimiento,app.datos?.productos||[]),area:areaCEO(m,d.seguimiento),id_pedido:id});
+    }
+  }catch(e){ceo.mensajes.push({rol:'agente',texto:'No pude completar la consulta: '+e.message});}render();
 }
 // Bloques de cuentas por pagar que se suman a las pantallas existentes sin alterarlas.
 const avisoCxp=()=>app.errorCxp?`<div class="notice warn">${esc(app.errorCxp)}</div>`:'';
@@ -314,7 +327,7 @@ function sugerenciasDelMomento(q){
   if(espera==='ACLARAR_FECHA')return [['Vencimiento','Fecha de vencimiento'],['Entrega','Fecha de entrega']];
   if(espera==='REDUCIR_CANTIDAD'&&q)return [['Mantener cantidad','Quiero mantener el pedido completo'],['Entrega parcial','Prefiero entrega parcial'],['Revisar Planeamiento','Consultar Planeamiento']];
   if(!q)return [['Ver tipos de leche','¿Qué leches tienes?'],['Consultar stock','¿Qué stock tienes de leche UHT?'],['Cotizar leche fresca','Quiero cotizar leche fresca']];
-  if(!q.entregas?.length)return [['Añadir otra leche','¿Puedo añadir otro producto?'],['Modificar cantidades','Quiero modificar'],['¿Qué stock hay?','¿Qué stock tienes del producto?'],['Negociar entrega','Quiero acordar una fecha de entrega']];
+  if(!q.entregas?.length)return [['Añadir otra leche','¿Puedo añadir otro producto?'],['Modificar cantidades','Quiero modificar'],['Consultar disponibilidad','¿Qué stock tienes del producto?'],['Negociar entrega','Quiero acordar una fecha de entrega']];
   if(!q.entrega_aceptada)return [['Aceptar propuesta','Acepto la entrega'],['Cambiar fechas','Quiero cambiar las fechas']];
   if(q.forma_pago==='SIN_DEFINIR')return [['Con mi crédito','Quiero pagar con el crédito aprobado'],['Pago contado','Quiero pagar al contado'],['Adelanto negociable','Quiero pagar con anticipo']];
   return [['Añadir otra leche','¿Puedo añadir otro producto?'],['Consultar cotización','¿Cómo va mi cotización?'],['Solicitar descuento','Quiero solicitar descuento']];
@@ -397,7 +410,7 @@ function clientesView(){const c=app.datos.cliente;return `${head('♧','Clientes
   <p class="footnote">Los RUC, correos y teléfonos precargados son datos sintéticos. Un cliente nuevo empieza sin crédito y solicita evaluación opcional.</p>`;}
 function productosView(){return `${head('▣','Catálogo de productos','Solo leches Gloria · Imágenes ilustrativas del prototipo.')}<div class="cards">${app.datos.productos.map(p=>`<article class="card item-card"><img class="product-img" src="${esc(p.imagen)}" alt="Ilustración de ${esc(p.nombre)}"/><h3>${esc(p.nombre)}</h3><p>${esc(p.presentacion)} · SKU ${esc(p.sku)}</p><div class="smallinfo">Precio lista sin IGV: <strong>${money(p.precio)} / caja</strong></div><div class="card-actions">${button(quote()&&quote().estado!=='CONFIRMADA'?'Añadir a la cotización':'Cotizar producto',`data-producto-cotizar="${esc(p.id_producto)}"`,'primary')}</div></article>`).join('')}</div>`;}
 function cotizacionesView(){const arr=app.datos.cliente?.cotizaciones||[];return `${head('▤','Cotizaciones','Versiones y estados de negociación del cliente seleccionado.')}${barCliente()}<div class="toolbar">${button('+ Nueva cotización','data-fast="cotizar"','primary')}</div>${arr.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Creada</th><th>Versión</th><th>Producto</th><th>Cajas</th><th>Descuento</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${arr.map(q=>`<tr><td>${day(q.fecha_emision)}</td><td>V${q.version}</td><td>${esc(q.producto_nombre)}</td><td>${q.cantidad}</td><td>${q.descuento_pct}%</td><td>${money(q.total)}</td><td>${badge(q.estado,q.estado==='CONFIRMADA'?'success':'warn')}</td><td>${button('Continuar',`data-abrir-cotizacion="${esc(q.id_cotizacion)}"`,'secondary')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">Aún no hay cotizaciones para este cliente.</div>'}`;}
-function pedidosView(){const arr=app.datos.cliente?.pedidos||[];return `${head('▧','Pedidos','Solo se crean después de aprobaciones y aceptación del cliente.')}${barCliente()}${arr.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Fecha</th><th>Pedido</th><th>Estado</th><th>Total</th><th>Forma de pago</th><th>Entregas</th></tr></thead><tbody>${arr.map(p=>`<tr><td>${day(p.creado_en)}</td><td>${esc(p.id_pedido.slice(0,8).toUpperCase())}</td><td>${badge(p.estado,p.estado==='PROGRAMADO_CONDICIONAL'?'warn':'success')}</td><td>${money(p.total)}</td><td>${esc(p.forma_pago)}</td><td>${(app.rol==='cliente'?entregasCliente(p.entregas):p.entregas).map(e=>`${esc(app.datos.productos.find(x=>x.id_producto===e.id_producto)?.nombre||'Leche')}: ${e.cajas} cajas (${day(e.fecha)})`).join(' / ')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">Aún no hay pedidos confirmados.</div>'}<div class="notice" style="margin-top:14px">Un pedido con producción programada se registra como <b>condicional</b> hasta la liberación de Calidad y la validación logística.</div>`;}
+function pedidosView(){const arr=app.datos.cliente?.pedidos||[];return `${head('▧','Pedidos','Solo se crean después de aprobaciones y aceptación del cliente.')}${barCliente()}${arr.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Fecha</th><th>Pedido</th><th>Estado</th><th>Total</th><th>Forma de pago</th><th>Entregas</th></tr></thead><tbody>${arr.map(p=>`<tr><td>${day(p.creado_en)}</td><td>${esc(p.id_pedido.slice(0,8).toUpperCase())}</td><td>${badge(p.estado,p.estado==='PROGRAMADO_CONDICIONAL'?'warn':'success')}</td><td>${money(p.total)}</td><td>${esc(p.forma_pago)}</td><td>${(app.rol==='cliente'?entregasCliente(p.entregas):p.entregas).map(e=>`${esc(app.datos.productos.find(x=>x.id_producto===e.id_producto)?.nombre||'Leche')}: ${e.cajas} cajas (${day(e.fecha)})`).join(' / ')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">Aún no hay pedidos confirmados.</div>'}<div class="notice" style="margin-top:14px">${app.rol==='cliente'?'Te avisaremos si cambia la disponibilidad o la fecha acordada.':'Un pedido con producción programada queda condicionado a Calidad y a la confirmación logística.'}</div>`;}
 function stockView(){const l=app.datos.lotes||[];return `${head('◫','Stock y lotes','El ERP considera disponibles solo los lotes liberados por Calidad y no reservados.')}
   <div class="table-wrap"><table class="data-table"><thead><tr><th>Lote</th><th>Producto</th><th>Almacén</th><th>Cajas físicas</th><th>Calidad</th><th>Vencimiento</th></tr></thead><tbody>${l.map(x=>`<tr><td>${esc(x.id_lote)}</td><td>${esc(x.producto)}</td><td>${esc(x.almacen)}</td><td>${x.cajas}</td><td>${badge(x.calidad,x.calidad==='LIBERADO'?'success':'warn')}</td><td>${day(x.fecha_vencimiento)}</td></tr>`).join('')}</tbody></table></div><div class="notice" style="margin-top:14px">Ejemplo central: UHT tiene 250 cajas liberadas y otras 40 en inspección que <strong>NO</strong> se cuentan en la disponibilidad comercial. Las reservas de pedidos confirmados también descuentan stock.</div>`;}
 function produccionView(){const l=app.datos.planes||[];return `${head('▥','Plan de producción (PP-PI)','El agente consulta esta tabla al detectar un faltante de stock.')}
@@ -494,7 +507,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wm
   if(el.dataset.docprov!==undefined){const d=documentoFacturaProveedor(el.dataset.docprov,app.panelCxp,hUI);if(!d)return toast('No se encontró el documento.',true);return modal(d.titulo,d.html,button('Imprimir / guardar PDF','data-imprimir','primary'));}
   {const a=accionFin(el);if(a)return run(async()=>{const r=await api('/api/finanzas',{method:'POST',body:a.body});app.panelFin=r.panel;app.finUltimo={tipo:a.tipo,r:r.resultado};await cargarPanelCxp();toast('Registrado en la bitácora.');});}
   {const a=accionCxp(el);if(a)return run(async()=>{const r=await api('/api/compras',{method:'POST',body:a.body});app.panelCxp=r.panel;app.cxpUltimo={tipo:a.tipo,r:r.resultado};toast('Registrado en la bitácora.');render();});}
-  if(el.dataset.ceoAbrir&&app.rol==='personal')return run(async()=>{app.pedidoOperativo=el.dataset.pedido;await elegirVista(el.dataset.ceoAbrir);});
+  if(el.dataset.ceoAbrir&&app.rol==='personal')return run(async()=>{app.pedidoOperativo=el.dataset.pedido||null;await elegirVista(el.dataset.ceoAbrir);});
   if(el.dataset.ceoActualizar!==undefined)return run(async()=>{await cargarPedidosCEO();render();});
   if(el.dataset.nuevaSimulacion!==undefined){
     if(!confirm('¿Iniciar otra simulación limpia? Se conservarán los datos originales de Gloria.'))return;
