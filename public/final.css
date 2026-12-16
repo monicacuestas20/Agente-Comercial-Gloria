@@ -63,3 +63,6 @@ body.modo-personal .side-footer{background:#293241;color:#e7ebf1;margin:0;paddin
 .ef-route-selected{background:#fff4f4;font-weight:700}
 .ef-map-caption{font-size:12px;color:#53657b}
 @media(max-width:700px){.wms-controls{align-items:stretch}.wms-controls label{min-width:100%}.wms-map-wrap svg{min-width:480px}}
+
+/* Jefatura de Finanzas: verificación y decisión, sin modificar reglas de caja. */
+.cxp-decision{display:grid;gap:12px;max-width:820px;margin-top:14px}.cxp-verificacion{margin:0!important;display:grid;gap:10px}.cxp-verificacion p{margin:0}.cxp-campo-titulo{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}.cxp-decision textarea{display:block;width:100%;min-width:0;padding:11px 12px;border:1px solid var(--border,#dbe6f6);border-radius:10px;resize:vertical;background:#fff;color:var(--navy,#13254d);font:inherit}.cxp-check{display:flex;gap:10px;align-items:flex-start;line-height:1.45}.cxp-check input[type=checkbox]{width:17px!important;height:17px!important;flex:0 0 17px;margin:3px 0 0;accent-color:var(--blue,#0758d8)}.cxp-decision-botones{display:flex;gap:10px;flex-wrap:wrap}

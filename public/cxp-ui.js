@@ -118,17 +118,54 @@ export function agenteFinanzasCompras(p,u,h){
     <div class="card">${tabla(['Hora','Evento','Actor','Acción'],p.bitacora.slice(0,15).map(b=>[e(String(b.creado_en||'').replace('T',' ').slice(0,16)),e(b.evento),e(b.actor),`<span class="footnote">${e(b.accion)}${b.evento==='CUENTA_VERIFICADA'?'<br>CCI termina en '+e(b.detalle?.cuenta_ultimos4)+' · '+e(b.detalle?.evidencia):''}</span>`]),'Aún no hay movimientos.')}</div>`;
 }
 
+// Sugerencias de texto para revisión humana. No verifican cuentas, no autorizan ni aplican pagos.
+export function sugerenciasPagoJefatura(c,proveedores=[]){
+  const ids=[...new Set((c.expediente?.items||[]).map(i=>i.id_proveedor))];
+  const pv=ids.map(id=>proveedores.find(p=>p.id===id)).filter(Boolean);
+  const pendientes=pv.filter(p=>!p.cuenta_verificada);
+  const nombres=pv.map(p=>p.razon_social).join(', ')||'los proveedores del expediente';
+  const datos=pendientes.map(p=>p.razon_social+' · RUC '+p.ruc+' · CCI terminada en '+String(p.cuenta_bancaria||'').slice(-4)).join('; ');
+  const primero=/proveedor nuevo|primer pago/i.test(c.motivo||'');
+  return {
+    motivo:('Se autoriza '+(primero?'el primer pago correspondiente al lote':'el lote de pago')+' de '+nombres+' tras la revisión humana del expediente'+(pendientes.length?' y la confirmación de los datos bancarios':'')+'. La autorización no constituye un pago ejecutado.').slice(0,500),
+    evidencia:('Constancia bancaria simulada (demo académica; no emitida por un banco). Datos registrados a contrastar por Jefatura: '+(datos||'No hay cuentas pendientes de verificación en este expediente.')+'. La revisión debe confirmarse manualmente.').slice(0,500),
+    pendientes
+  };
+}
+export function rellenarSugerenciaCxp(el){
+  const tipo=el.dataset.cxpSugerir;
+  if(!['motivo','evidencia'].includes(tipo))return false;
+  const c=el.closest('[data-cxp-caso]');
+  const campo=c?.querySelector(tipo==='motivo'?'[data-cxp-comentario]':'[data-cxp-evidencia]');
+  if(campo){campo.value=el.dataset.textoSugerido||'';campo.focus();}
+  return true;
+}
 // ======================= JEFATURA DE FINANZAS (decide) =======================
 export function jefaturaFinanzasCompras(p,h){
   const e=h.esc;
   if(!p)return `<h2 class="section-title">Jefatura de Finanzas · compras y pagos</h2>${sinFase3}`;
   const abiertos=p.casos_jefatura.filter(c=>c.estado!=='RESUELTA'),cerrados=p.casos_jefatura.filter(c=>c.estado==='RESUELTA');
-  const verificar=c=>c.tipo==='PAGO_ESCALADO'?'<div class="notice"><b>Verificación bancaria simulada</b><p>Contrasta RUC, titular y CCI con la constancia del proveedor. No hay conexión bancaria real.</p>'+[...new Set((c.expediente?.items||[]).map(i=>i.id_proveedor))].map(id=>{const pv=p.proveedores.find(v=>v.id===id);return pv?'<p>'+e(pv.razon_social)+' · RUC '+e(pv.ruc)+' · CCI '+e(pv.cuenta_bancaria)+' · '+(pv.cuenta_verificada?'Verificada':'Por verificar')+'</p>':''}).join('')+'<label><input type="checkbox" data-cxp-verificar> Confirmo que revisé las cuentas pendientes.</label><label class="field">Evidencia de verificación<input data-cxp-evidencia maxlength="500" placeholder="Ej. Constancia bancaria simulada revisada"></label></div>':'';
+  const verificar=c=>{
+    if(c.tipo!=='PAGO_ESCALADO')return '';
+    const s=sugerenciasPagoJefatura(c,p.proveedores);
+    const filas=[...new Set((c.expediente?.items||[]).map(i=>i.id_proveedor))].map(id=>p.proveedores.find(v=>v.id===id)).filter(Boolean);
+    return `<section class="notice cxp-verificacion"><b>Verificación bancaria simulada</b><p>Contrasta el RUC, titular y CCI con los datos del proveedor. La constancia generada es académica, no bancaria real.</p>
+      ${filas.map(pv=>`<p>${e(pv.razon_social)} · RUC ${e(pv.ruc)} · CCI ${e(pv.cuenta_bancaria)} · ${pv.cuenta_verificada?'Verificada':'Por verificar'}</p>`).join('')}
+      ${s.pendientes.length?`<div class="cxp-campo-titulo"><b>Evidencia de verificación</b>${h.button('Generar constancia simulada',`data-cxp-sugerir="evidencia" data-texto-sugerido="${e(s.evidencia)}"`,'secondary')}</div>
+      <textarea data-cxp-evidencia aria-label="Evidencia de verificación" rows="3" maxlength="500" placeholder="Genera la constancia simulada o escribe la evidencia de la revisión."></textarea>
+      <label class="cxp-check"><input type="checkbox" data-cxp-verificar> <span>Confirmo que he verificado la titularidad y los datos de ${s.pendientes.length===1?'la cuenta bancaria del proveedor':'las cuentas bancarias de los proveedores indicados'}.</span></label>
+      <p class="footnote">La sugerencia no verifica la cuenta automáticamente. Jefatura debe revisar los datos y marcar la confirmación.</p>`:'<p>Las cuentas bancarias de este expediente ya están verificadas.</p>'}</section>`;
+  };
+  const decision=c=>c.tipo==='PAGO_ESCALADO'?`<div class="cxp-decision" data-cxp-caso="${e(c.id)}">${verificar(c)}
+    <div class="cxp-campo-titulo"><b>Motivo de la decisión</b>${h.button('Sugerir motivo de aprobación',`data-cxp-sugerir="motivo" data-texto-sugerido="${e(sugerenciasPagoJefatura(c,p.proveedores).motivo)}"`,'secondary')}</div>
+    <textarea data-cxp-comentario aria-label="Motivo de la decisión" rows="3" maxlength="500" placeholder="Escribe el motivo o revisa y edita la sugerencia. Si rechazas, indica la causa del rechazo."></textarea>
+    <div class="cxp-decision-botones">${h.button('Aprobar',`data-cxp-decidir="APROBAR" data-id="${e(c.id)}"`,'primary')}${h.button('Rechazar',`data-cxp-decidir="RECHAZAR" data-id="${e(c.id)}"`,'danger')}</div></div>`:
+    `<div class="staff-actions" data-cxp-caso="${e(c.id)}"><label class="field comment">Motivo de la decisión<input data-cxp-comentario maxlength="500" placeholder="Obligatorio"/></label>
+    ${h.button('Aprobar',`data-cxp-decidir="APROBAR" data-id="${e(c.id)}"`,'primary')}${h.button('Rechazar',`data-cxp-decidir="RECHAZAR" data-id="${e(c.id)}"`,'danger')}</div>`;
   const caso=c=>`<article class="card staff-card"><div class="staff-meta"><strong>${e(c.tipo)}</strong>${h.badge(c.estado,c.estado==='RESUELTA'?'success':'warn')}</div>
     <p>${e(c.motivo)} · nivel ${e(c.nivel||'N4')} · escaló: ${e(c.escalado_por||'—')}</p>
     ${c.expediente?`<details><summary>Expediente armado por el agente</summary><pre class="footnote">${e(JSON.stringify(c.expediente,null,2))}</pre></details>`:''}
-    ${c.estado!=='RESUELTA'?`<div class="staff-actions" data-cxp-caso="${e(c.id)}"><label class="field comment">Motivo de la decisión<input data-cxp-comentario maxlength="500" placeholder="Obligatorio"/></label>
-      ${verificar(c)}${h.button('Aprobar',`data-cxp-decidir="APROBAR" data-id="${e(c.id)}"`,'primary')}${h.button('Rechazar',`data-cxp-decidir="RECHAZAR" data-id="${e(c.id)}"`,'danger')}</div>`
+    ${c.estado!=='RESUELTA'?decision(c)
       :`<p><strong>Decisión:</strong> ${e(c.decision?.resolucion||'')} · ${e(c.decidido_por||'')}</p>`}</article>`;
   const entrada=x=>x.tipo==='booleano'?`<select data-cxp-param="${e(x.clave)}"><option value="true"${x.valor===true?' selected':''}>Sí</option><option value="false"${x.valor===false?' selected':''}>No</option></select>`:`<input data-cxp-param="${e(x.clave)}" type="number" min="0" step="any" value="${e(x.valor)}" style="width:110px"/>`;
   const par=x=>`<tr><td><span class="badge">${e(x.flujo||'')}</span> <strong>${e(x.clave)}</strong><br><span class="footnote">${e(x.descripcion)}</span></td><td>${entrada(x)}${x.ajustado?` <span class="footnote">(defecto ${e(String(x.defecto))})</span>`:''}</td><td>${h.button('Guardar',`data-cxp-guardar="${e(x.clave)}"`,'secondary')}</td></tr>`;

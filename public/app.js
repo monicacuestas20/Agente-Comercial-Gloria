@@ -2,7 +2,7 @@ import {destinoReloj,referenciaDemo} from './demo-controles.js?v=1';
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {agenteFinanzasCobranza,jefaturaFinanzasCierre,gastoMantenimiento,accionFin} from './fin-ui.js?v=1';
-import {SECCIONES_PROVEEDOR,vistaProveedor,ordenesDelArea,recepcionCompras,agenteFinanzasCompras,jefaturaFinanzasCompras,documentoFacturaProveedor,accionCxp} from './cxp-ui.js?v=4';
+import {SECCIONES_PROVEEDOR,vistaProveedor,ordenesDelArea,recepcionCompras,agenteFinanzasCompras,jefaturaFinanzasCompras,documentoFacturaProveedor,accionCxp,rellenarSugerenciaCxp} from './cxp-ui.js?v=5';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef23';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
@@ -507,6 +507,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wm
   }
   if(el.dataset.docprov!==undefined){const d=documentoFacturaProveedor(el.dataset.docprov,app.panelCxp,hUI);if(!d)return toast('No se encontró el documento.',true);return modal(d.titulo,d.html,button('Imprimir / guardar PDF','data-imprimir','primary'));}
   {const a=accionFin(el);if(a)return run(async()=>{const r=await api('/api/finanzas',{method:'POST',body:a.body});app.panelFin=r.panel;app.finUltimo={tipo:a.tipo,r:r.resultado};await cargarPanelCxp();toast('Registrado en la bitácora.');});}
+  if(rellenarSugerenciaCxp(el))return;
   {const a=accionCxp(el);if(a)return run(async()=>{const r=await api('/api/compras',{method:'POST',body:a.body});app.panelCxp=r.panel;app.cxpUltimo={tipo:a.tipo,r:r.resultado};toast('Registrado en la bitácora.');render();});}
   if(el.dataset.ceoAbrir&&app.rol==='personal')return run(async()=>{app.pedidoOperativo=el.dataset.pedido||null;await elegirVista(el.dataset.ceoAbrir);});
   if(el.dataset.ceoActualizar!==undefined)return run(async()=>{await cargarPedidosCEO();render();});
